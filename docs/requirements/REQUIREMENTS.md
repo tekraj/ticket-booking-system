@@ -1,8 +1,8 @@
-# Tessera — System Requirements
+# Dhoomdhaam — System Requirements
 
-> What Tessera must do, and how well. How the architecture meets each requirement is in the [README](README.md#2-how-the-architecture-meets-the-requirements).
+> What Dhoomdhaam must do, and how well. How the architecture meets each requirement is in the [README](README.md#2-how-the-architecture-meets-the-requirements).
 
-**Source:** `Take Home Assignment.pdf` in this repository. Items marked **Tessera** are targets we added to make the design concrete.
+**Source:** `Take Home Assignment.pdf` in this repository. Items marked **Dhoomdhaam** are targets we added to make the design concrete.
 
 ---
 
@@ -25,14 +25,14 @@
 | **Catalog and tiers** | VIP $100, Front Row $50, General Admission (GA) $10 | Assignment |
 | **Availability** | A UI to view all available tickets (required) and quantities per tier (optional) | Assignment |
 | **Booking** | A UI and an API to book 1+ tickets per tier, several tiers in one booking | Assignment |
-| **No double-booking** *(critical)* | Two users must never book the same ticket, even at the same instant and from different countries; and one user must never book the same ticket twice, even with double clicks, retries or refreshes. Shown under race conditions, explained in the README and commented in the code | Assignment; single-user case Tessera |
+| **No double-booking** *(critical)* | Two users must never book the same ticket, even at the same instant and from different countries; and one user must never book the same ticket twice, even with double clicks, retries or refreshes. Shown under race conditions, explained in the README and commented in the code | Assignment; single-user case Dhoomdhaam |
 | **Global users** | Users are globally distributed and may book from any country; a single display currency, USD | Assignment |
 | **User interface** | Clean and functional; it does not have to be fancy | Assignment |
 | **Users** | Mocked; no user-management logic | Assignment |
-| **Live availability** | Holds, releases and sales appear on every watching screen within a second | Tessera |
-| **Fair on-sales** | Real fans beat bots and refresh-spammers when a hot show opens | Tessera |
+| **Live availability** | Holds, releases and sales appear on every watching screen within a second | Dhoomdhaam |
+| **Fair on-sales** | Real fans beat bots and refresh-spammers when a hot show opens | Dhoomdhaam |
 
-**Business rules (Tessera)**
+**Business rules (Dhoomdhaam)**
 - A hold keeps its tickets for 10 minutes; unpaid tickets then return to sale.
 - At most 8 tickets per user per event, and one active hold per user per event.
 - Up to 3 payment attempts per hold; after the third failure the tickets return to sale and the user starts again.
@@ -47,13 +47,13 @@ The assignment asks for the availability, scale and performance targets to be **
 | Requirement | Target | Source |
 |---|---|---|
 | **Availability** | 99.99% design intent (≈ 4 minutes of downtime a month); HA and multi-region are described, not implemented | Assignment |
-| **Scale** | ~1,000,000 daily active users; ~50,000 concurrent users at peak (tested at 100,000) | Assignment; test margin Tessera |
+| **Scale** | ~1,000,000 daily active users; ~50,000 concurrent users at peak (tested at 100,000) | Assignment; test margin Dhoomdhaam |
 | **Booking latency** | p95 < 500 ms for a booking request | Assignment |
-| **Latency per action** (p95, from any continent) | Reserve < 400 ms · Pay < 500 ms · Browse < 100 ms · Live update on screen < 1 s | Tessera |
-| **Consistency** | Strong for sales; displayed availability typically under a second behind | Tessera |
-| **Durability** | No confirmed sale lost if a server or an Availability Zone fails; after a whole-region loss, every confirmed sale is restored before sales reopen | Tessera |
-| **Recovery** | A server or AZ failure recovers automatically in under a minute; a region failure moves its events to another region in about 15 minutes, while browsing continues | Tessera |
-| **Retention** | Bookings and payments 7 years; idempotency keys 24 h; logs 30 days | Tessera |
+| **Latency per action** (p95, from any continent) | Reserve < 400 ms · Pay < 500 ms · Browse < 100 ms · Live update on screen < 1 s | Dhoomdhaam |
+| **Consistency** | Strong for sales; displayed availability typically under a second behind | Dhoomdhaam |
+| **Durability** | No confirmed sale lost if a server or an Availability Zone fails; after a whole-region loss, every confirmed sale is restored before sales reopen | Dhoomdhaam |
+| **Recovery** | A server or AZ failure recovers automatically in under a minute; a region failure moves its events to another region in about 15 minutes, while browsing continues | Dhoomdhaam |
+| **Retention** | Bookings and payments 7 years; idempotency keys 24 h; logs 30 days | Dhoomdhaam |
 
 ---
 
@@ -65,7 +65,7 @@ The assignment asks for the availability, scale and performance targets to be **
 | Any transactional store (PostgreSQL is fine); in-memory stores only if locking and idempotency stay correct | Assignment |
 | Payments are simulated (success or failure); no real payment provider is integrated | Assignment |
 | No authentication; users are mocked | Assignment |
-| Proposed production platform: AWS with Amazon EKS, several regions, three Availability Zones per region | Tessera |
+| Proposed production platform: AWS with Amazon EKS, several regions, three Availability Zones per region | Dhoomdhaam |
 
 ---
 

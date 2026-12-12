@@ -1,6 +1,8 @@
-# Tessera — Concert Ticket Booking System Architecture
+# Dhoomdhaam (धूमधाम) — Global Event Ticket Booking System Architecture
 
-> A global concert ticket booking platform that guarantees **no ticket is ever sold twice**, even when thousands of fans on different continents click "Buy" at the same moment.
+> *"धूमधाम भइराछ!"* (*Dhoomdhaam vairax!*): what our professor used to say when things were in full swing. That's the feeling of a sold-out show, and the name of this platform.
+
+> A global ticket booking platform for events of every kind (concerts, sports, festivals, theatre) that guarantees **no ticket is ever sold twice**, even when thousands of fans on different continents click "Buy" at the same moment.
 
 | | |
 |---|---|
@@ -15,7 +17,7 @@
 
 ## 1. Executive Summary & Architectural Vision
 
-A hot on-sale brings tens of thousands of fans from every continent in the same second, all competing for a few thousand seats. Tessera must sell each ticket **exactly once**, keep the on-sale **fair**, and **stay up**. Six ideas make that work:
+A hot on-sale brings tens of thousands of fans from every continent in the same second, all competing for a few thousand seats. Dhoomdhaam must sell each ticket **exactly once**, keep the on-sale **fair**, and **stay up**. Six ideas make that work:
 
 1. **One home region per event.** An event's tickets live in one regional Aurora database, usually the one nearest the venue. Every Reserve and Pay for that event, from any country, is decided there.
 2. **Reads stay local, writes go home.** Every region keeps a read-only copy of every event, so fans browse from the nearest region.
@@ -28,7 +30,7 @@ A hot on-sale brings tens of thousands of fans from every continent in the same 
 
 ## 2. How the Architecture Meets the Requirements
 
-| Requirement | How Tessera meets it | See |
+| Requirement | How Dhoomdhaam meets it | See |
 |---|---|---|
 | **No double-booking** | One home region per event → Redis seat lock → conditional claim in a single Aurora writer. Idempotency keys and database constraints stop the same fan booking twice | [§5.2](#52-preventing-double-booking) |
 | **Book several tiers at once** | Reserve locks all chosen seats across tiers, all or nothing, and holds them for 10 minutes | [§3.3](#33-key-flows) |
@@ -304,7 +306,7 @@ Losers never reach the database, so 500 fans racing for 100 GA tickets produce e
 | **Service to service** | mTLS, network policies (payment-service accepts calls only from the gateway and the worker-service), an IAM role per pod, a subscribe-only Redis user across regions |
 | **Data** | TLS 1.3 in transit, KMS encryption at rest, secrets in AWS Secrets Manager (provider keys held only by payment-service), pseudonymous ids, personal data encrypted |
 | **Abuse** | WAF Bot Control and CAPTCHA, Shield Advanced, per-user limits, 8 tickets and one active hold per fan per event, admission tokens bound to user and event |
-| **Compliance** | PCI DSS: card data goes straight to the provider and never touches Tessera. Also GDPR/CCPA, SOC 2 controls, all-in pricing (FTC), BOTS Act and WCAG 2.2 AA |
+| **Compliance** | PCI DSS: card data goes straight to the provider and never touches Dhoomdhaam. Also GDPR/CCPA, SOC 2 controls, all-in pricing (FTC), BOTS Act and WCAG 2.2 AA |
 
 ---
 

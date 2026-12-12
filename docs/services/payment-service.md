@@ -1,6 +1,6 @@
 # payment-service
 
-> Owns every payment. It starts a payment synchronously, confirms it asynchronously from the provider's signed webhook, and books or frees the seats. Private: reached only through the [api-gateway](api-gateway.md). Part of the [Tessera architecture](../../README.md).
+> Owns every payment. It starts a payment synchronously, confirms it asynchronously from the provider's signed webhook, and books or frees the seats. Private: reached only through the [api-gateway](api-gateway.md). Part of the [Dhoomdhaam architecture](../../README.md).
 
 | | |
 |---|---|
@@ -145,7 +145,7 @@ Freeing the seats of a hold that was never paid is the worker-service's hold-exp
 
 ## 6. Security
 
-- **Card data never touches Tessera.** It is entered in the provider's SDK components and 3-D Secure screens and sent straight to the provider.
+- **Card data never touches Dhoomdhaam.** It is entered in the provider's SDK components and 3-D Secure screens and sent straight to the provider.
 - **Webhooks are trusted only after verification:** signature on the raw bytes, timestamp tolerance, each provider event recorded once, amount, currency and hold matched.
 - **Secrets:** provider API keys and webhook signing secrets live in AWS Secrets Manager, rotated automatically.
 - **Network:** reachable only from the api-gateway and the worker-service (Kubernetes network policy and mTLS); calls the provider only over TLS.

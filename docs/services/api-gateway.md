@@ -1,6 +1,6 @@
 # api-gateway
 
-> The only public HTTP entry point of Tessera. It answers every query, takes holds itself, and forwards payments and payment-provider webhooks to payment-service. Part of the [Tessera architecture](../../README.md).
+> The only public HTTP entry point of Dhoomdhaam. It answers every query, takes holds itself, and forwards payments and payment-provider webhooks to payment-service. Part of the [Dhoomdhaam architecture](../../README.md).
 
 | | |
 |---|---|

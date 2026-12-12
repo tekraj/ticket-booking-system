@@ -1,6 +1,6 @@
 # websocket-service
 
-> Pushes every hold, sale and release to the fans watching an event, on every continent, typically within 100–250 ms. Written in Go, public through AWS Global Accelerator, and changes no data. Part of the [Tessera architecture](../../README.md).
+> Pushes every hold, sale and release to the fans watching an event, on every continent, typically within 100–250 ms. Written in Go, public through AWS Global Accelerator, and changes no data. Part of the [Dhoomdhaam architecture](../../README.md).
 
 | | |
 |---|---|
@@ -80,10 +80,10 @@ A fan's own hold comes back in the Reserve response, and their payment result fr
 
 ## 7. Alternatives considered for the cross-region broadcast
 
-| Option | How it works | In Tessera |
+| Option | How it works | In Dhoomdhaam |
 |---|---|---|
 | **Redis pub/sub** (ElastiCache) | Sub-millisecond inside a region; remote pods subscribe to the home region's channels, so a change crosses the ocean once with no extra hop. Keeps no messages, so gaps are healed from Aurora | **Used** |
-| **Kafka** (Amazon MSK) **with MSK Replicator** | A few milliseconds inside a region; durable and replayable. MSK Replicator copies topics between regions in batches, adding its own delay on top of the distance | **Not used:** slower across regions, and nothing else in Tessera needs a message broker |
+| **Kafka** (Amazon MSK) **with MSK Replicator** | A few milliseconds inside a region; durable and replayable. MSK Replicator copies topics between regions in batches, adding its own delay on top of the distance | **Not used:** slower across regions, and nothing else in Dhoomdhaam needs a message broker |
 | **Amazon Kinesis Data Streams** | Durable stream; about 70 ms to a consumer with enhanced fan-out, around 200 ms by polling. No built-in copy between regions | **Not used:** slower than Redis, with no cross-region copy |
 | **Amazon SNS with SQS queues per region** | Managed broadcast; queues in other regions can subscribe to a topic | **Not used:** consumers poll their queues, which adds delay |
 | **Amazon EventBridge** (cross-region event bus) | Routes business events between regions with rules and retries | **Not used:** built for integration between systems, not sub-second broadcasts |

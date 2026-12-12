@@ -1,6 +1,6 @@
 # worker-service
 
-> Runs all of Tessera's background work: it frees unpaid seats when a hold expires, sends tickets, refunds late payments and runs the scheduled audits. It is the only service with Temporal code. Other services never start a background job directly: they write an outbox entry in the same transaction as their change, and the worker-service runs it. Private, with no public address. Part of the [Tessera architecture](../../README.md).
+> Runs all of Dhoomdhaam's background work: it frees unpaid seats when a hold expires, sends tickets, refunds late payments and runs the scheduled audits. It is the only service with Temporal code. Other services never start a background job directly: they write an outbox entry in the same transaction as their change, and the worker-service runs it. Private, with no public address. Part of the [Dhoomdhaam architecture](../../README.md).
 
 | | |
 |---|---|
