@@ -1,13 +1,14 @@
 # websocket-service
 
-> Pushes every hold, sale and release to the fans watching an event, on every continent, typically within 100–250 ms. Written in Go, public through AWS Global Accelerator, and changes no data. Part of the [Dhoomdhaam architecture](../../README.md).
+> Pushes every hold, sale and release to the fans watching an event, on every continent, typically within 100–250 ms, and tells each fan about their own hold. Built on **[Centrifugo](https://centrifugal.dev)**, an open-source real-time messaging server, with a small **seat-feed relay** that feeds it. Public through AWS Global Accelerator, and changes no data. Part of the [Dhoomdhaam architecture](../../README.md).
 
 | | |
 |---|---|
-| **Runs as** | Go with plain WebSockets; ≥ 3 pods over 3 AZs on Amazon EKS behind a Network Load Balancer, in every region; scaled on open connections |
+| **Runs as** | Per region: a Centrifugo v6 cluster (open source, Apache 2.0) of ≥ 3 pods over 3 AZs on Amazon EKS behind a Network Load Balancer, with its own Redis (ElastiCache, multi-AZ) for fan-out between pods and channel history; and the seat-feed relay (Node.js), one active replica with a standby |
 | **Public through** | AWS Global Accelerator, which connects each device to its nearest healthy region |
-| **Talks to** | Redis pub/sub in every home region (as a subscribe-only user), the Aurora readers in its own region (for snapshots), browsers |
-| **Fed by** | "Held" from the [api-gateway](api-gateway.md); "sold", and "freed" after a third failed payment, from [payment-service](payment-service.md); "freed" at hold expiry from the [worker-service](worker-service.md) |
+| **Talks to** | Each cell's pub/sub Redis (the relay, as a subscribe-only user), the region's Centrifugo Redis, the Aurora readers in its own region (the relay's regular re-read), browsers |
+| **Fed by** | "Held" from the [api-gateway](api-gateway.md); "sold", and "freed" after a third failed payment, from [payment-service](payment-service.md); "freed" at hold expiry and "extended" while a payment is processing from the [worker-service](worker-service.md) |
+| **Why Centrifugo** | [AWS API Gateway WebSockets vs Centrifugo](aws-api-websocket-vs-centrifugo.md) |
 
 ---
 
@@ -15,83 +16,101 @@
 
 ```mermaid
 flowchart LR
-  GW["api-gateway<br/>held"] -->|"publish once"| R[("ElastiCache for Redis<br/>home region<br/>one channel per event")]
+  GW["api-gateway<br/>held"] -->|"publish once"| R[("Cell's pub/sub Redis<br/>one feed per cell")]
   PAY["payment-service<br/>sold, freed"] -->|"publish once"| R
-  WK["worker-service<br/>freed at expiry"] -->|"publish once"| R
-  R -->|"subscribe, same region"| WS1["websocket-service pods<br/>home region"]
-  R -->|"subscribe across regions<br/>VPC peering, one ocean crossing"| WS2["websocket-service pods<br/>other regions"]
-  WS1 -->|"WebSocket"| F1["Fans near<br/>the home region"]
-  WS2 -->|"WebSocket"| F2["Fans on<br/>other continents"]
+  WK["worker-service<br/>freed, extended"] -->|"publish once"| R
+  R -->|"subscribe, same region"| RL1["seat-feed relay<br/>home region"]
+  R -->|"subscribe across regions<br/>Cloud WAN, one ocean crossing"| RL2["seat-feed relay<br/>other regions"]
+  RL1 -->|"server API, batched<br/>per event ~100 ms"| C1["Centrifugo cluster<br/>+ its Redis"]
+  RL2 -->|"server API, batched"| C2["Centrifugo cluster<br/>+ its Redis"]
+  C1 -->|"WebSocket"| F1["Fans near<br/>the home region"]
+  C2 -->|"WebSocket"| F2["Fans on<br/>other continents"]
 ```
 
 | Step | How it works |
 |---|---|
-| **Publishing** | Right after a commit, the api-gateway, payment-service or worker-service takes the event's next **sequence number** and publishes the change on that event's Redis channel in one atomic step (sharded pub/sub, so each channel lives on one shard) |
-| **Connecting** | The app opens one WebSocket while an event page is open, through Global Accelerator to the nearest healthy region, with a short-lived token from the api-gateway that is checked without a database call. Fans still in the waiting room are not subscribed to seat updates |
-| **Subscribing** | A pod subscribes to an event's channel on its home region's Redis while at least one of its fans is watching that event, and unsubscribes when the last one leaves. Pods in other regions reach that Redis over inter-region VPC peering, so a change crosses the ocean once per pod, not once per fan |
-| **Fan-out** | The pod gathers changes per event for about 100 ms, encodes each batch once and writes it to every socket watching that event |
-| **Missed messages** | Redis pub/sub keeps nothing. A pod that sees a gap in sequence numbers, or whose subscription drops (network blip, Redis failover), reloads the event's seat status from its local Aurora readers and pushes a snapshot. Pods also re-read their watched events every 10 seconds or so and push any difference, so a change whose publish was lost still reaches screens within seconds. A device that sees a gap asks for a snapshot |
-| **Slow devices** | Each connection has a small send queue; a device that cannot keep up is disconnected and catches up when it reconnects |
-| **Reconnects** | When a pod or region fails, devices reconnect after a short random delay. Each pod keeps the last few seconds of updates per event in memory, so reconnecting devices catch up without touching the database |
+| **Publishing** | Right after a commit, the api-gateway, payment-service or worker-service takes the event's next **sequence number** and publishes the change on its cell's feed in Redis, in one atomic step. Publishers know nothing about Centrifugo |
+| **Relaying** | The seat-feed relay in every region subscribes to the feed of every cell, so a change crosses the ocean once per region, not once per fan. Centrifugo has no cross-region federation, so this relay is what makes each regional cluster complete |
+| **Batching** | The relay gathers changes per event for about 100 ms and publishes each batch to its own region's Centrifugo through the server API (gRPC), with an idempotency key made from the event and the batch's last sequence number, so a retried publish is never delivered twice |
+| **Fan-out** | Centrifugo stores the batch in the event's channel history and sends it, through its Redis, to every pod with fans watching that event, which write it to each socket |
+| **Connecting** | The app opens one connection with Centrifugo's JavaScript SDK while an event page is open: WebSocket, with HTTP-streaming or SSE as fallbacks, through Global Accelerator to the nearest healthy region. It carries a short-lived connection token from the api-gateway, which the SDK renews before it expires. Fans still in the waiting room are not subscribed to seat updates |
+| **Recovering** | Each event channel keeps about a minute of history. A device that reconnects to the same region sends its last position and gets every batch it missed, in order. If that isn't possible (a different region, or history expired), Centrifugo says so, and the app loads a snapshot from the api-gateway, then applies only batches with a higher sequence number |
+| **Re-reading** | Every 10 seconds or so, the relay re-reads the seat status of events with active channels from its local Aurora readers and publishes any difference, so a change whose publish was lost still reaches screens within seconds |
+| **Slow devices** | Centrifugo disconnects a device whose send queue overflows; it recovers on reconnect |
+| **Reconnects** | The SDK reconnects with backoff and random jitter, so a failed pod or region doesn't trigger a reconnect storm |
 
-## 2. What the WebSocket carries
+## 2. What it carries
 
 Changed seats only, never the whole seat plan on every change: a stadium-sized plan sent to 50,000 screens several times a second would be gigabytes per second, while a change is a few bytes per seat.
 
-| Message | Sent to | Carries | When |
+| Channel | Who can subscribe | Carries | When |
 |---|---|---|---|
-| **Snapshot** | One device | The status of every seat of the event in compact form (only held and sold seats are listed; a few KB even for a stadium), the free count per tier, and the current sequence number | On connect, on reconnect, and after a gap |
-| **Seat changes** | Every device watching the event | Each changed seat with its new status (held, sold or free), the new free count per tier, and the sequence number | Batched per event about every 100 ms |
+| **Event seats**, one per event | Any connected fan (public data, no subscription token) | Each changed seat with its new status (held with its expiry time, sold or free), the new free count per tier, and the sequence number | Batched per event about every 100 ms |
+| **Personal**, one per fan | Only that fan (a user-limited channel) | Their own hold: extended, expired, sold | When it happens |
 
-A fan's own hold comes back in the Reserve response, and their payment result from polling the api-gateway; neither travels on the WebSocket.
+The **snapshot** (every held and sold seat in compact form, a few KB even for a stadium, with the free count per tier and the current sequence number) is a public query to the api-gateway, cached at the edge for one second. A fan's own hold also comes back in the Reserve response, and their payment result from polling the api-gateway.
 
 ## 3. From change to screen (p95)
 
 | Step | Fan near the home region | Fan on another continent |
 |---|---|---|
 | Commit → publish | ≈ 2 ms | ≈ 2 ms |
-| Redis pub/sub to the pod | under 1 ms | ≈ 50–100 ms (one ocean crossing) |
-| Batching in the pod | up to 100 ms | up to 100 ms |
-| Pod → device over WebSocket | ≈ 20–40 ms | ≈ 20–40 ms |
+| Cell's Redis → relay | under 1 ms | ≈ 50–100 ms (one ocean crossing) |
+| Batching in the relay | up to 100 ms | up to 100 ms |
+| Relay → Centrifugo → device | ≈ 20–40 ms | ≈ 20–40 ms |
 | **Total** | **≈ 50–150 ms** | **≈ 100–250 ms** |
 
 ## 4. When something fails
 
 | Failure | What happens | Fan impact |
 |---|---|---|
-| A pod | Its devices reconnect to other pods after a random delay and catch up from their last sequence number | Updates pause for a second or two |
-| A subscription drops (network blip between regions, Redis failover) | The pod resubscribes, reloads the seat status from its local Aurora readers and pushes a snapshot | Updates on that continent pause for a second or two |
-| The service in one region | Global Accelerator sends its fans to the next-nearest region | Updates slightly slower |
+| A Centrifugo pod | Its devices reconnect to other pods with jitter and recover missed batches from the channel history | Updates pause for a second or two |
+| The region's Centrifugo Redis fails over | Pods reconnect to the new primary; if history was lost, devices are told recovery failed and load a snapshot | Updates pause for a few seconds |
+| The active relay | The standby takes over within seconds; screens see a jump in sequence numbers and load a snapshot | Updates pause for a few seconds |
+| The relay's subscription to a cell drops (network blip between regions, Redis failover) | It resubscribes and publishes corrections from its next re-read | Updates on that continent pause briefly |
+| The service in one region | Global Accelerator sends its fans to the next-nearest region; their devices load a snapshot there | Updates slightly slower |
 | The service in every region | The app polls availability through the api-gateway | Counts a few seconds stale; booking unaffected |
 
 ## 5. Security
 
-- WebSockets open only with a short-lived token from the api-gateway, over TLS.
-- The WebSocket carries only public seat status, never personal data; devices never exchange data with each other.
-- Pods connect to other regions' Redis as a subscribe-only user, over encrypted inter-region VPC peering.
+- Connection tokens are short-lived, signed by the api-gateway, and checked by Centrifugo with the api-gateway's published public keys; no database call.
+- Clients can only subscribe: publishing, presence and history calls from clients are disabled. Personal channels are open only to their own fan.
+- The server API accepts calls only from the relay, with an API key, over the private network.
+- Channels carry only public seat status and a fan's own hold, never other personal data.
+- The relay connects to other regions' Redis as a subscribe-only user, over encrypted AWS Cloud WAN links; Centrifugo's Redis uses AUTH and TLS.
 - The service changes no data: every booking still goes through the api-gateway, the Redis locks and the database.
 
 ## 6. Scaling and capacity
 
-- About 50,000 connections at peak, spread over every region; each pod holds tens of thousands.
+- About 50,000 connections at peak, spread over every region; Centrifugo pods scale on open connections, from Centrifugo's own metrics.
 - Each region keeps room for a neighbor region's fans, in case that region fails.
-- Redis carries one message per change per subscribed pod: a few thousand a second at the peak of a flash on-sale.
+- Centrifugo's Redis is one primary with a replica per region. Open-source Centrifugo doesn't support sharded pub/sub on Redis Cluster, and one shard carries the batched load with room to spare.
+- Each relay handles a few thousand changes a second at the peak of a flash on-sale and publishes about 10 batches a second per hot event.
 - Capacity is raised before every scheduled on-sale, in the regions its fans come from.
 
-## 7. Alternatives considered for the cross-region broadcast
+## 7. Open source and PRO
 
-| Option | How it works | In Dhoomdhaam |
-|---|---|---|
-| **Redis pub/sub** (ElastiCache) | Sub-millisecond inside a region; remote pods subscribe to the home region's channels, so a change crosses the ocean once with no extra hop. Keeps no messages, so gaps are healed from Aurora | **Used** |
-| **Kafka** (Amazon MSK) **with MSK Replicator** | A few milliseconds inside a region; durable and replayable. MSK Replicator copies topics between regions in batches, adding its own delay on top of the distance | **Not used:** slower across regions, and nothing else in Dhoomdhaam needs a message broker |
-| **Amazon Kinesis Data Streams** | Durable stream; about 70 ms to a consumer with enhanced fan-out, around 200 ms by polling. No built-in copy between regions | **Not used:** slower than Redis, with no cross-region copy |
-| **Amazon SNS with SQS queues per region** | Managed broadcast; queues in other regions can subscribe to a topic | **Not used:** consumers poll their queues, which adds delay |
-| **Amazon EventBridge** (cross-region event bus) | Routes business events between regions with rules and retries | **Not used:** built for integration between systems, not sub-second broadcasts |
-| **AWS AppSync Events** | Managed WebSocket pub/sub straight to browsers | **Not used:** regional, with less control over batching, sequence numbers and snapshots; a candidate if we stop running our own WebSocket servers |
-| **NATS supercluster** on EKS | Sub-millisecond pub/sub; gateways forward messages only to regions with subscribers | **Not used:** a good fit, but one more cluster to run |
+Everything above uses open-source Centrifugo. Centrifugo PRO (a commercial license) adds features to consider later:
 
-## 8. Observability
+| PRO feature | When it would help |
+|---|---|
+| Sharded pub/sub on Redis Cluster | If one Redis shard per region is no longer enough |
+| Push notifications | To send hold and ticket notices to closed apps without a separate push service |
+| Per-operation rate limits, analytics and tracing | Finer abuse control and observability |
 
-- Open WebSockets per region and pod; subscriptions per pod.
-- Change-to-screen latency on each continent, measured from the commit time carried in each message.
-- Gaps healed by snapshots, differences found by the regular re-read, slow devices disconnected.
+## 8. Alternatives considered
+
+| Option | In Dhoomdhaam |
+|---|---|
+| **AWS API Gateway WebSockets** | **Not used** for on-sales: per-message billing, no broadcast (one call per connection) and handshake limits. See [AWS API Gateway WebSockets vs Centrifugo](aws-api-websocket-vs-centrifugo.md) |
+| **A custom Go WebSocket server** | **Not used:** reconnect recovery, client SDKs, transport fallbacks, token renewal and metrics would all be ours to build and maintain |
+| **AWS AppSync Events** | **Not used:** managed and regional, with less control over batching, recovery and snapshots |
+| **Kafka, Kinesis, SNS + SQS or EventBridge between regions** | **Not used:** slower across regions than one Redis subscription per region, or built for integration rather than sub-second broadcasts |
+| **NATS as Centrifugo's broker** | **Not used:** no channel history, so no recovery on reconnect |
+
+## 9. Observability
+
+- Centrifugo's Prometheus metrics: connections and subscriptions per pod, messages sent, dropped slow devices, API calls.
+- Change-to-screen latency on each continent, measured from the commit time carried in each batch.
+- Recoveries that succeeded versus snapshots loaded; corrections published by the relay's re-read.
+- Relay lag per cell, standby takeovers, and publish errors to Centrifugo.

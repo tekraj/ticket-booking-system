@@ -34,6 +34,7 @@
 
 **Business rules (Dhoomdhaam)**
 - A hold keeps its tickets for 10 minutes; unpaid tickets then return to sale.
+- If a payment is still processing when a hold's time runs out, the hold is extended by 5 minutes, at most twice (20 minutes in all); a payment still unresolved after that is cancelled and its tickets return to sale.
 - At most 8 tickets per user per event, and one active hold per user per event.
 - Up to 3 payment attempts per hold; after the third failure the tickets return to sale and the user starts again.
 - Every hold, sale and release appears on all screens watching the event.
