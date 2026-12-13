@@ -487,6 +487,7 @@ Docker Compose runs the whole system on one machine as a single region with one 
 - the React app and all services;
 - PostgreSQL (a writer plus a read replica);
 - Redis;
+- Centrifugo (one node, Redis engine), which the api-gateway publishes to through a Redis Stream;
 - a local SQS-compatible queue, with the job functions run by a local runner (sweeper and relay on a one-minute timer);
 - a PSP simulator (success, decline, slow 3-D Secure, no webhook);
 - a mail catcher.

@@ -7,6 +7,9 @@ export const env = createEnv({
   server: {
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().positive().default(4000),
+    REDIS_URL: z.url(),
+    CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: z.string().min(16),
+    CENTRIFUGO_STREAM: z.string().min(1).default("centrifugo:publications"),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

@@ -12,6 +12,8 @@ RUN pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
 RUN turbo run build --filter=web
 
-FROM nginx:1.29-alpine
-COPY compose/nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+# Build output only. The nginx service serves it: on start, this container
+# replaces the contents of the volume mounted at /out with the fresh build.
+FROM busybox:1.37
+COPY --from=builder /app/apps/web/dist /dist
+CMD ["sh", "-c", "rm -rf /out/* && cp -r /dist/. /out/"]

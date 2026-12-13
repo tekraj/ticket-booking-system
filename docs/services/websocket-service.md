@@ -21,8 +21,8 @@ flowchart LR
   WK["worker-service<br/>freed, extended"] -->|"publish once"| R
   R -->|"subscribe, same region"| RL1["seat-feed relay<br/>home region"]
   R -->|"subscribe across regions<br/>Cloud WAN, one ocean crossing"| RL2["seat-feed relay<br/>other regions"]
-  RL1 -->|"server API, batched<br/>per event ~100 ms"| C1["Centrifugo cluster<br/>+ its Redis"]
-  RL2 -->|"server API, batched"| C2["Centrifugo cluster<br/>+ its Redis"]
+  RL1 -->|"Redis Stream, batched<br/>per event ~100 ms"| C1["Centrifugo cluster<br/>+ its Redis"]
+  RL2 -->|"Redis Stream, batched"| C2["Centrifugo cluster<br/>+ its Redis"]
   C1 -->|"WebSocket"| F1["Fans near<br/>the home region"]
   C2 -->|"WebSocket"| F2["Fans on<br/>other continents"]
 ```
@@ -31,7 +31,7 @@ flowchart LR
 |---|---|
 | **Publishing** | Right after a commit, the api-gateway, payment-service or worker-service takes the event's next **sequence number** and publishes the change on its cell's feed in Redis, in one atomic step. Publishers know nothing about Centrifugo |
 | **Relaying** | The seat-feed relay in every region subscribes to the feed of every cell, so a change crosses the ocean once per region, not once per fan. Centrifugo has no cross-region federation, so this relay is what makes each regional cluster complete |
-| **Batching** | The relay gathers changes per event for about 100 ms and publishes each batch to its own region's Centrifugo through the server API (gRPC), with an idempotency key made from the event and the batch's last sequence number, so a retried publish is never delivered twice |
+| **Batching** | The relay gathers changes per event for about 100 ms and adds each batch, as a publish command, to its own region's **Centrifugo Redis Stream**. Centrifugo's Redis Stream consumer reads the stream and publishes each batch into the event's channel. Every command carries an idempotency key made from the event and the batch's last sequence number, so an entry processed twice is never delivered twice. Centrifugo pods take entries in parallel, so batches can arrive out of order: screens apply a seat change only if its sequence number is newer than the one they hold |
 | **Fan-out** | Centrifugo stores the batch in the event's channel history and sends it, through its Redis, to every pod with fans watching that event, which write it to each socket |
 | **Connecting** | The app opens one connection with Centrifugo's JavaScript SDK while an event page is open: WebSocket, with HTTP-streaming or SSE as fallbacks, through Global Accelerator to the nearest healthy region. It carries a short-lived connection token from the api-gateway, which the SDK renews before it expires. Fans still in the waiting room are not subscribed to seat updates |
 | **Recovering** | Each event channel keeps about a minute of history. A device that reconnects to the same region sends its last position and gets every batch it missed, in order. If that isn't possible (a different region, or history expired), Centrifugo says so, and the app loads a snapshot from the api-gateway, then applies only batches with a higher sequence number |
@@ -75,7 +75,7 @@ The **snapshot** (every held and sold seat in compact form, a few KB even for a 
 
 - Connection tokens are short-lived, signed by the api-gateway, and checked by Centrifugo with the api-gateway's published public keys; no database call.
 - Clients can only subscribe: publishing, presence and history calls from clients are disabled. Personal channels are open only to their own fan.
-- The server API accepts calls only from the relay, with an API key, over the private network.
+- Only the relay can add to the region's Centrifugo stream (its own Redis user). Centrifugo's server API stays on the private network behind an API key.
 - Channels carry only public seat status and a fan's own hold, never other personal data.
 - The relay connects to other regions' Redis as a subscribe-only user, over encrypted AWS Cloud WAN links; Centrifugo's Redis uses AUTH and TLS.
 - The service changes no data: every booking still goes through the api-gateway, the Redis locks and the database.
@@ -113,4 +113,4 @@ Everything above uses open-source Centrifugo. Centrifugo PRO (a commercial licen
 - Centrifugo's Prometheus metrics: connections and subscriptions per pod, messages sent, dropped slow devices, API calls.
 - Change-to-screen latency on each continent, measured from the commit time carried in each batch.
 - Recoveries that succeeded versus snapshots loaded; corrections published by the relay's re-read.
-- Relay lag per cell, standby takeovers, and publish errors to Centrifugo.
+- Relay lag per cell and standby takeovers; Centrifugo stream backlog and consumer errors.

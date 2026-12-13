@@ -1,0 +1,58 @@
+{
+  "client": {
+    "allowed_origins": ["http://localhost", "http://localhost:5173"]
+  },
+  "http_stream": {
+    "enabled": true
+  },
+  "sse": {
+    "enabled": true
+  },
+  "admin": {
+    "enabled": true
+  },
+  "prometheus": {
+    "enabled": true
+  },
+  "health": {
+    "enabled": true
+  },
+  "engine": {
+    "type": "redis",
+    "redis": {
+      "address": "redis://redis:6379"
+    }
+  },
+  "consumers": [
+    {
+      "enabled": true,
+      "name": "api_gateway_stream",
+      "type": "redis_stream",
+      "redis_stream": {
+        "address": ["redis://redis:6379"],
+        "streams": ["centrifugo:publications"],
+        "consumer_group": "centrifugo",
+        "visibility_timeout": "30s",
+        "num_workers": 1
+      }
+    }
+  ],
+  "channel": {
+    "namespaces": [
+      {
+        "name": "seats",
+        "allow_subscribe_for_client": true,
+        "history_size": 300,
+        "history_ttl": "120s",
+        "force_recovery": true
+      },
+      {
+        "name": "personal",
+        "allow_user_limited_channels": true,
+        "history_size": 20,
+        "history_ttl": "600s",
+        "force_recovery": true
+      }
+    ]
+  }
+}
