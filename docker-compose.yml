@@ -1,0 +1,110 @@
+name: dhoomdhaam
+
+x-postgres-env: &postgres-env
+  POSTGRES_USER: dhoomdhaam
+  POSTGRES_PASSWORD: dhoomdhaam
+  POSTGRES_DB: dhoomdhaam
+  REPLICATION_PASSWORD: replicator
+  PGDATA: /var/lib/postgresql/data/pgdata
+
+x-database-urls: &database-urls
+  DATABASE_WRITE_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-primary:5432/dhoomdhaam
+  DATABASE_READ_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-replica:5432/dhoomdhaam
+
+services:
+  postgres-primary:
+    image: postgres:17
+    environment: *postgres-env
+    command: postgres -c wal_level=replica -c max_wal_senders=10 -c wal_keep_size=256MB
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-primary:/var/lib/postgresql/data
+      - ./compose/postgres/primary-init.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
+    networks:
+      - dhoomdhaam
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhoomdhaam -d dhoomdhaam"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  postgres-replica:
+    image: postgres:17
+    environment:
+      <<: *postgres-env
+      PRIMARY_HOST: postgres-primary
+    entrypoint: ["bash", "/scripts/replica-entrypoint.sh"]
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-replica:/var/lib/postgresql/data
+      - ./compose/postgres/replica-entrypoint.sh:/scripts/replica-entrypoint.sh:ro
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - dhoomdhaam
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhoomdhaam -d dhoomdhaam"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    build:
+      context: .
+      dockerfile: packages/db/Dockerfile
+    environment: *database-urls
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    networks:
+      - dhoomdhaam
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    environment:
+      <<: *database-urls
+      PORT: 4000
+    ports:
+      - "4000:4000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres-replica:
+        condition: service_healthy
+    networks:
+      - dhoomdhaam
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - dhoomdhaam
+
+volumes:
+  postgres-primary:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/postgres-primary
+  postgres-replica:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: ./data/postgres-replica
+
+networks:
+  dhoomdhaam:
+    name: dhoomdhaam
+    driver: bridge

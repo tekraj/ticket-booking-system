@@ -6,7 +6,7 @@
 
 | | |
 |---|---|
-| **Status** | Architecture blueprint v4.0 · 2026-12-12 |
+| **Status** | Architecture blueprint v1.0 · 2026-12-12 |
 | **Requirements** | [REQUIREMENTS.md](docs/requirements/REQUIREMENTS.md) |
 | **Service designs** | [api-gateway](docs/services/api-gateway.md) · [payment-service](docs/services/payment-service.md) · [worker-service](docs/services/worker-service.md) · [websocket-service](docs/services/websocket-service.md) |
 | **Platform** | AWS, several regions × 3 Availability Zones (AZs), Amazon EKS, Aurora PostgreSQL, ElastiCache for Redis, Temporal |

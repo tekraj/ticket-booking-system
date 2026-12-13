@@ -1,0 +1,22 @@
+{
+  "name": "dhoomdhaam",
+  "private": true,
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "check-types": "turbo run check-types",
+    "db:migrate": "pnpm --filter @repo/db migrate",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "prettier": "@repo/prettier-config",
+  "devDependencies": {
+    "@repo/prettier-config": "workspace:*",
+    "prettier": "3.10.2",
+    "turbo": "2.11.14"
+  }
+}
