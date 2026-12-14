@@ -1,2 +1,2 @@
-export const USER_ROLES = ["FAN", "ADMIN"] as const;
-export type UserRole = (typeof USER_ROLES)[number];
+export { USER_ROLES } from "@dhoomdhaam/types";
+export type { UserRole } from "@dhoomdhaam/types";

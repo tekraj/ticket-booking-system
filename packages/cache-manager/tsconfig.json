@@ -1,0 +1,12 @@
+{
+  "extends": "@dhoomdhaam/tsconfig/base.json",
+  "include": ["./src/**/*"],
+  "exclude": ["node_modules", ".turbo"],
+  "compilerOptions": {
+    "moduleResolution": "Bundler",
+    "outDir": "./dist",
+    "paths": {
+      "~/*": ["./src/*"]
+    }
+  }
+}

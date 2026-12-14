@@ -1,29 +1,22 @@
-import { catalogOutbox } from "./tables/catalog-outbox";
-import { cities } from "./tables/cities";
-import { countries } from "./tables/countries";
-import { genres } from "./tables/genres";
-import { performers } from "./tables/performers";
-import { seatMapSeats } from "./tables/seat-map-seats";
-import { seatMapSections } from "./tables/seat-map-sections";
-import { seatMaps } from "./tables/seat-maps";
-import { userCredentials } from "./tables/user-credentials";
-import { users } from "./tables/users";
-import { venueImages } from "./tables/venue-images";
-import { venues } from "./tables/venues";
+export { catalogOutbox } from "./catalog-outbox/table";
+export { cities } from "./cities/table";
+export { countries } from "./countries/table";
+export { genres } from "./genres/table";
+export { performers } from "./performers/table";
+export { seatMapSeats } from "./seat-map-seats/table";
+export { seatMapSections } from "./seat-map-sections/table";
+export { seatMaps } from "./seat-maps/table";
+export { userCredentials } from "./user-credentials/table";
+export { users } from "./users/table";
+export { venueImages } from "./venue-images/table";
+export { venues } from "./venues/table";
 
-export {
-  catalogOutbox,
-  cities,
-  countries,
-  genres,
-  performers,
-  seatMapSeats,
-  seatMapSections,
-  seatMaps,
-  userCredentials,
-  users,
-  venueImages,
-  venues,
-};
-
-export * from "./relations/catalog";
+export { citiesRelations } from "./cities/relation";
+export { countriesRelations } from "./countries/relation";
+export { seatMapSeatsCatalogRelations as seatMapSeatsRelations } from "./seat-map-seats/relation";
+export { seatMapSectionsCatalogRelations as seatMapSectionsRelations } from "./seat-map-sections/relation";
+export { seatMapsCatalogRelations as seatMapsRelations } from "./seat-maps/relation";
+export { userCredentialsRelations } from "./user-credentials/relation";
+export { usersRelations } from "./users/relation";
+export { venueImagesRelations } from "./venue-images/relation";
+export { venuesCatalogRelations as venuesRelations } from "./venues/relation";

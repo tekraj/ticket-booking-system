@@ -1,13 +1,2 @@
-export const PAYMENT_STATUSES = [
-  "INITIATED",
-  "PROCESSING",
-  "SUCCEEDED",
-  "FAILED",
-  "REQUIRES_REFUND",
-  "REFUNDED",
-] as const;
-export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-
-export const MAX_PAYMENT_ATTEMPTS = 3;
-
-export const DEFAULT_CURRENCY = "USD";
+export { DEFAULT_CURRENCY, MAX_PAYMENT_ATTEMPTS, PAYMENT_STATUSES } from "@dhoomdhaam/types";
+export type { PaymentStatus } from "@dhoomdhaam/types";

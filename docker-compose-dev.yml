@@ -1,0 +1,84 @@
+name: dhoomdhaam-dev
+
+x-postgres-env: &postgres-env
+  POSTGRES_USER: dhoomdhaam
+  POSTGRES_PASSWORD: dhoomdhaam
+  POSTGRES_DB: dhoomdhaam
+  REPLICATION_PASSWORD: replicator
+
+x-centrifugo-token-secret: &centrifugo-token-secret dhoomdhaam-local-connection-secret
+
+services:
+  postgres-primary:
+    image: postgres:18.6
+    environment: *postgres-env
+    command: postgres -c wal_level=replica -c max_wal_senders=10 -c wal_keep_size=256MB
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-primary-data:/var/lib/postgresql
+      - ./compose/postgres/primary-init.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhoomdhaam -d dhoomdhaam"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  postgres-replica:
+    image: postgres:18.6
+    environment:
+      <<: *postgres-env
+      PRIMARY_HOST: postgres-primary
+    entrypoint: ["bash", "/scripts/replica-entrypoint.sh"]
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-replica-data:/var/lib/postgresql
+      - ./compose/postgres/replica-entrypoint.sh:/scripts/replica-entrypoint.sh:ro
+    depends_on:
+      postgres-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dhoomdhaam -d dhoomdhaam"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "${REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  centrifugo:
+    image: centrifugo/centrifugo:v6
+    command: centrifugo -c /centrifugo/config.json
+    environment:
+      CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY: *centrifugo-token-secret
+      CENTRIFUGO_HTTP_API_KEY: dhoomdhaam-local-api-key
+      CENTRIFUGO_ADMIN_PASSWORD: dhoomdhaam
+      CENTRIFUGO_ADMIN_SECRET: dhoomdhaam-local-admin-secret
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./compose/centrifugo/config.json:/centrifugo/config.json:ro
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8000/health || exit 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres-primary-data:
+  postgres-replica-data:

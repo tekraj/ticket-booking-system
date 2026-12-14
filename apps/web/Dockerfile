@@ -4,13 +4,13 @@ WORKDIR /app
 
 FROM base AS pruner
 COPY . .
-RUN turbo prune web --docker
+RUN turbo prune @dhoomdhaam/web --docker
 
 FROM base AS builder
 COPY --from=pruner /app/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
-RUN turbo run build --filter=web
+RUN turbo run build --filter=@dhoomdhaam/web
 
 # Build output only. The nginx service serves it: on start, this container
 # replaces the contents of the volume mounted at /out with the fresh build.

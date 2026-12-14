@@ -1,0 +1,41 @@
+{
+  "name": "@dhoomdhaam/cache-manager",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --packages=external --platform=node --format=cjs --outdir=dist --sourcemap",
+    "clean": "rm -rf .turbo node_modules",
+    "dev": "npm run build -- --watch",
+    "format": "prettier --write \"**/*.{ts,tsx,js,md,json}\"",
+    "lint": "eslint . --ext .ts,.tsx --fix",
+    "check-types": "tsc --noEmit"
+  },
+  "eslintConfig": {
+    "extends": [
+      "@dhoomdhaam/eslint-config/node"
+    ]
+  },
+  "dependencies": {
+    "@t3-oss/env-core": "0.13.11",
+    "redis": "4.5.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@dhoomdhaam/eslint-config": "workspace:*",
+    "@dhoomdhaam/tsconfig": "workspace:*",
+    "@types/node": "26.6.12",
+    "esbuild": "0.27.3",
+    "typescript": "7.0.2"
+  }
+}

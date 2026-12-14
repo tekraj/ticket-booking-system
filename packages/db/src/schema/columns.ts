@@ -1,4 +1,5 @@
 import { sql, type SQL } from "drizzle-orm";
+import type { JsonObject } from "@dhoomdhaam/types";
 import {
   boolean,
   integer,
@@ -51,7 +52,7 @@ export const imageColumns = () => ({
 export const outboxColumns = () => ({
   id: id(),
   subjectId: uuid("subject_id").notNull(),
-  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  payload: jsonb("payload").$type<JsonObject>().notNull(),
   sentAt: timestamptz("sent_at"),
   sendAttempts: smallint("send_attempts").notNull().default(0),
   ...timestamps(),

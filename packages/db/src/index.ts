@@ -14,6 +14,7 @@ export const catalogDB: PgWithReplicas<CatalogDatabase> = withReplicas(catalogPr
   catalogReplica,
 ]);
 
+export { createCatalogEvent } from "./event-write.js";
 export { catalogPrimary, primary };
 export type { CatalogDatabase, ShardDatabase };
 export * from "./constants/index";

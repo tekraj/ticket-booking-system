@@ -1,5 +1,5 @@
 {
-  "name": "@avodah-inc/tailwind-config",
+  "name": "@dhoomdhaam/tailwind-config",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -19,7 +19,7 @@
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
-    "@avodah-inc/tsconfig": "workspace:*",
+    "@dhoomdhaam/tsconfig": "workspace:*",
     "typescript": "7.0.2"
   }
 }

@@ -4,7 +4,7 @@ WORKDIR /app
 
 FROM base AS pruner
 COPY . .
-RUN turbo prune @repo/db --docker
+RUN turbo prune @dhoomdhaam/db --docker
 
 FROM base AS builder
 COPY --from=pruner /app/out/json/ .
@@ -14,4 +14,4 @@ COPY --from=pruner /app/out/full/ .
 FROM base AS runner
 ENV NODE_ENV=production
 COPY --from=builder /app .
-CMD ["pnpm", "--filter", "@repo/db", "migrate"]
+CMD ["pnpm", "--filter", "@dhoomdhaam/db", "migrate"]

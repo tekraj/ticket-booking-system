@@ -1,9 +1,10 @@
 {
-  "extends": "@avodah-inc/tsconfig/node.json",
+  "extends": "@dhoomdhaam/tsconfig/node.json",
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "noEmit": true
   },
-  "include": ["src"]
+  "include": ["src", "seed"],
+  "exclude": ["src/schema/appointment/**/*", "node_modules", "build", "dist"]
 }

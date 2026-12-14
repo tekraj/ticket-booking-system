@@ -10,7 +10,6 @@ x-postgres-env: &postgres-env
 x-centrifugo-token-secret: &centrifugo-token-secret dhoomdhaam-local-connection-secret
 
 # Locally one server holds both databases: the write shard (dhoomdhaam) and the catalog
-# (dhoomdhaam_catalog, created by the migrate service if missing).
 x-database-urls: &database-urls
   DATABASE_WRITE_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-primary:5432/dhoomdhaam
   DATABASE_READ_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-replica:5432/dhoomdhaam
@@ -26,7 +25,11 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres-primary:/var/lib/postgresql
+      - type: bind
+        source: ./data/postgres-primary
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: true
       - ./compose/postgres/primary-init.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
     networks:
       - dhoomdhaam
@@ -46,7 +49,11 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - postgres-replica:/var/lib/postgresql
+      - type: bind
+        source: ./data/postgres-replica
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: true
       - ./compose/postgres/replica-entrypoint.sh:/scripts/replica-entrypoint.sh:ro
     depends_on:
       postgres-primary:
@@ -90,6 +97,8 @@ services:
       <<: *database-urls
       PORT: 4000
       REDIS_URL: redis://redis:6379
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-dhoomdhaam-local-admin-password}
       CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: *centrifugo-token-secret
       CENTRIFUGO_STREAM: centrifugo:publications
     ports:
@@ -99,6 +108,19 @@ services:
         condition: service_completed_successfully
       postgres-replica:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dhoomdhaam
+
+  worker-service:
+    build:
+      context: .
+      dockerfile: apps/worker-service/Dockerfile
+    environment:
+      REDIS_URL: redis://redis:6379
+      CENTRIFUGO_STREAM: centrifugo:publications
+    depends_on:
       redis:
         condition: service_healthy
     networks:
@@ -141,6 +163,15 @@ services:
     networks:
       - dhoomdhaam
 
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    volumes:
+      - admin-dist:/out
+    networks:
+      - dhoomdhaam
+
   # Serves the React app on http://localhost and is the reverse proxy for
   # /trpc (api-gateway) and /notification (Centrifugo).
   nginx:
@@ -150,8 +181,11 @@ services:
     volumes:
       - ./compose/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - web-dist:/usr/share/nginx/html:ro
+      - admin-dist:/usr/share/nginx/admin:ro
     depends_on:
       web:
+        condition: service_completed_successfully
+      admin:
         condition: service_completed_successfully
       api-gateway:
         condition: service_started
@@ -162,19 +196,7 @@ services:
 
 volumes:
   web-dist:
-  postgres-primary:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: ./data/postgres-primary
-  postgres-replica:
-    driver: local
-    driver_opts:
-      type: none
-      o: bind
-      device: ./data/postgres-replica
-
+  admin-dist:
 networks:
   dhoomdhaam:
     name: dhoomdhaam

@@ -1,0 +1,10 @@
+{
+  "extends": "@dhoomdhaam/tsconfig/node.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "types": []
+  },
+  "include": ["src"]
+}

@@ -1,4 +1,4 @@
 {
-  "extends": "@avodah-inc/tsconfig/react.json",
+  "extends": "@dhoomdhaam/tsconfig/react.json",
   "include": ["src", "vite.config.ts"]
 }

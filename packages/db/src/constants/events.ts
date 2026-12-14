@@ -1,12 +1,12 @@
-export const EVENT_STATUSES = ["DRAFT", "PUBLISHED", "PAUSED", "CANCELLED", "ENDED"] as const;
-export type EventStatus = (typeof EVENT_STATUSES)[number];
+export const EVENT_SEATS_PER_ROW = 10;
+export const EVENT_ID_RANDOM_BYTES = 3;
+export const EVENT_INSERT_BATCH_SIZE = 2_000;
 
-export const PERFORMER_ROLES = ["HEADLINER", "SUPPORT"] as const;
-export type PerformerRole = (typeof PERFORMER_ROLES)[number];
-
-export const TICKET_STATUSES = ["AVAILABLE", "BLOCKED", "HELD", "SOLD"] as const;
-export type TicketStatus = (typeof TICKET_STATUSES)[number];
-
-export const MAX_TICKETS_PER_FAN = 8;
-
-export const DEFAULT_HOLD_MINUTES = 10;
+export {
+  DEFAULT_HOLD_MINUTES,
+  EVENT_STATUSES,
+  MAX_TICKETS_PER_FAN,
+  PERFORMER_ROLES,
+  TICKET_STATUSES,
+} from "@dhoomdhaam/types";
+export type { EventStatus, PerformerRole, TicketStatus } from "@dhoomdhaam/types";

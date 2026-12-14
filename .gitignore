@@ -160,3 +160,7 @@ vite.config.ts.timestamp-*
 data/**
 !data/*/
 !data/*/.gitkeep
+/apps/api-gateway/*
+/apps/web/*
+/apps/worker-service/*
+/apps/*

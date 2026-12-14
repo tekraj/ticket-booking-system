@@ -10,11 +10,11 @@
 
 **Goal (Assignment).** An end-to-end concert ticket booking app, with a React + TypeScript frontend and a Node.js (TypeScript) backend, that prevents double-booking, supports a globally distributed user base, and presents a clean, functional UI. The assignment is intentionally open-ended, to show the technical design decisions made.
 
-**In scope.** Catalog, live per-tier availability, multi-tier booking (hold, then pay), hold expiry, a waiting room for hot on-sales, "my bookings", and simulated payments (success, decline or timeout). Users are mocked.
+**Implemented local slice.** Event catalog with event-specific tier prices, interactive seat selection, live availability, Redis-backed holds and expiry, guest checkout with simulated payment approval/decline, and an admin event-creation UI. Guest contact details are recorded in `users` without creating login credentials. Admin access uses static environment credentials.
 
 **Designed, not implemented.** High availability and the multi-region, multi-AZ deployment on AWS: proposed and described in the README, as the assignment asks, but not built in the take-home.
 
-**Not in scope.** User management, an interactive seat map (the design already supports picking exact seats), real payment providers, refunds, resale and multi-currency.
+**Not implemented in the local slice.** Waiting rooms, "my bookings", fan accounts/sign-in, real payment providers, payment timeouts/webhooks, refunds, resale and multi-currency.
 
 ---
 
@@ -22,13 +22,13 @@
 
 | Requirement | Detail | Source |
 |---|---|---|
-| **Catalog and tiers** | VIP $100, Front Row $50, General Admission (GA) $10 | Assignment |
+| **Catalog and tiers** | VIP $100, Front Row $50 and GA $10 are editable event-creation defaults; each event's saved tier prices are authoritative | Assignment defaults; Dhoomdhaam |
 | **Availability** | A UI to view all available tickets (required) and quantities per tier (optional) | Assignment |
 | **Booking** | A UI and an API to book 1+ tickets per tier, several tiers in one booking | Assignment |
 | **No double-booking** *(critical)* | Two users must never book the same ticket, even at the same instant and from different countries; and one user must never book the same ticket twice, even with double clicks, retries or refreshes. Shown under race conditions, explained in the README and commented in the code | Assignment; single-user case Dhoomdhaam |
 | **Global users** | Users are globally distributed and may book from any country; a single display currency, USD | Assignment |
 | **User interface** | Clean and functional; it does not have to be fancy | Assignment |
-| **Users** | Mocked; no user-management logic | Assignment |
+| **Guest checkout and admin access** | Fans do not sign in; checkout records the supplied name/e-mail as a `FAN` user without credentials. Admin login uses static environment credentials and no database lookup | Dhoomdhaam |
 | **Live availability** | Holds, releases and sales appear on every watching screen within a second | Dhoomdhaam |
 | **Fair on-sales** | Real fans beat bots and refresh-spammers when a hot show opens | Dhoomdhaam |
 
@@ -65,7 +65,7 @@ The assignment asks for the availability, scale and performance targets to be **
 | React + TypeScript frontend; Node.js + TypeScript or Go backend | Assignment |
 | Any transactional store (PostgreSQL is fine); in-memory stores only if locking and idempotency stay correct | Assignment |
 | Payments are simulated (success or failure); no real payment provider is integrated | Assignment |
-| No authentication; users are mocked | Assignment |
+| No fan authentication; admin uses static environment credentials for the local prototype | Dhoomdhaam |
 | Proposed production platform: AWS with Amazon EKS, several regions, three Availability Zones per region | Dhoomdhaam |
 
 ---

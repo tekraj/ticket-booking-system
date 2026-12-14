@@ -589,6 +589,8 @@ pnpm --filter @dhoomdhaam/api-gateway dev
 
 In local Vite development, the web app connects directly to Centrifugo over WebSocket at `ws://localhost:8000/connection/websocket`. The API gateway stays on port 4000; the Vite server does not proxy notifications.
 
+The development Compose file publishes Redis on host port 6380 (container port 6379) to avoid colliding with the full-stack Compose Redis. Host-run apps use `REDIS_URL=redis://localhost:6380`.
+
 Stop the infrastructure with `docker compose -f docker-compose-dev.yml down`.
 
 ### Full stack in Docker
