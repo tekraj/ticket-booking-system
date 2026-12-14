@@ -8,8 +8,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { id, live, restrict, timestamps } from "../columns.js";
-import { seatMapSections } from "./seat-map-sections.js";
+import { id, live, restrict, timestamps } from "../columns";
+import { seatMapSections } from "./seat-map-sections";
 
 export const seatMapSeats = pgTable(
   "seat_map_seats",

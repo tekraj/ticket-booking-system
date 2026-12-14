@@ -1,6 +1,6 @@
 import { pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { id, restrict, timestamps, timestamptz } from "../columns.js";
-import { users } from "./users.js";
+import { id, restrict, timestamps, timestamptz } from "../columns";
+import { users } from "./users";
 
 export const userCredentials = pgTable(
   "user_credentials",

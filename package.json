@@ -10,13 +10,18 @@
     "dev": "turbo run dev",
     "check-types": "turbo run check-types",
     "db:migrate": "pnpm --filter @repo/db migrate",
+    "lint": "pnpm run lint:node && pnpm run lint:react",
+    "lint:node": "eslint --config tooling/eslint-config/node.js apps/api-gateway/src packages/db/src apps/web/vite.config.ts",
+    "lint:react": "eslint --config tooling/eslint-config/react.js apps/web/src",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
-  "prettier": "@repo/prettier-config",
+  "prettier": "@avodah-inc/prettier-config",
   "devDependencies": {
-    "@repo/prettier-config": "workspace:*",
-    "prettier": "3.10.2",
+    "@avodah-inc/eslint-config": "workspace:*",
+    "@avodah-inc/prettier-config": "workspace:*",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
     "turbo": "2.11.14"
   }
 }

@@ -38,7 +38,10 @@ export const appRouter = router({
         .insert(greetings)
         .values({ message: `Hello, ${input.name}!` })
         .returning({ id: greetings.id, message: greetings.message });
-      return greeting!;
+      if (!greeting) {
+        throw new Error("Greeting insert did not return a row");
+      }
+      return greeting;
     }),
 
   realtime: realtimeRouter,

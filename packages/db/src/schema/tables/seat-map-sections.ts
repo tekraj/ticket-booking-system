@@ -9,9 +9,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { SEAT_MAP_SECTION_KINDS, type Point } from "../../constants/seat-maps.js";
-import { enumLiteral, id, live, oneOf, restrict, timestamps } from "../columns.js";
-import { seatMaps } from "./seat-maps.js";
+import { SEAT_MAP_SECTION_KINDS, type Point } from "../../constants/seat-maps";
+import { enumLiteral, id, live, oneOf, restrict, timestamps } from "../columns";
+import { seatMaps } from "./seat-maps";
 
 export const seatMapSections = pgTable(
   "seat_map_sections",

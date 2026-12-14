@@ -1,8 +1,9 @@
 {
-  "extends": "@repo/typescript-config/node.json",
+  "extends": "@avodah-inc/tsconfig/node.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": "dist"
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noEmit": true
   },
   "include": ["src"]
 }

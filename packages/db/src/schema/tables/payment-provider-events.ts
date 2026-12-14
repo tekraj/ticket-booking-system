@@ -1,6 +1,6 @@
 import { pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { id, restrict, timestamps, timestamptz } from "../columns.js";
-import { payments } from "./payments.js";
+import { id, restrict, timestamps, timestamptz } from "../columns";
+import { payments } from "./payments";
 
 export const paymentProviderEvents = pgTable(
   "payment_provider_events",

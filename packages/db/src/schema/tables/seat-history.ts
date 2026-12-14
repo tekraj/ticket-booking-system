@@ -1,11 +1,11 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { SEAT_HISTORY_ACTIONS } from "../../constants/seat-history.js";
-import { id, oneOf, restrict, timestamps, timestamptz } from "../columns.js";
-import { bookings } from "./bookings.js";
-import { events } from "./events.js";
-import { payments } from "./payments.js";
-import { tickets } from "./tickets.js";
+import { SEAT_HISTORY_ACTIONS } from "../../constants/seat-history";
+import { id, oneOf, restrict, timestamps, timestamptz } from "../columns";
+import { bookings } from "./bookings";
+import { events } from "./events";
+import { payments } from "./payments";
+import { tickets } from "./tickets";
 
 export const seatHistory = pgTable(
   "seat_history",

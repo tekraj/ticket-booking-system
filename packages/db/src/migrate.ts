@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
-import { catalogPrimary, primary } from "./client.js";
-import { env } from "./env.js";
+import { catalogPrimary, primary } from "./client";
+import { env } from "./env";
 
 const folder = (name: string) => fileURLToPath(new URL(`../drizzle/${name}`, import.meta.url));
 

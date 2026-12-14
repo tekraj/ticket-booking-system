@@ -16,11 +16,10 @@ import {
   DEFAULT_CURRENCY,
   MAX_HOLD_EXTENSIONS,
   MAX_TICKETS_PER_FAN,
-} from "../../constants/index.js";
-import { enumLiteral, id, literal, oneOf, restrict, timestamps, timestamptz } from "../columns.js";
-import { events } from "./events.js";
-import { payments } from "./payments.js";
-import { tickets } from "./tickets.js";
+} from "../../constants/index";
+import { enumLiteral, id, literal, oneOf, restrict, timestamps, timestamptz } from "../columns";
+import { events } from "./events";
+import { payments } from "./payments";
 
 export const bookings = pgTable(
   "bookings",

@@ -10,9 +10,8 @@ FROM base AS builder
 COPY --from=pruner /app/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
-RUN turbo run build --filter=@repo/db
 
 FROM base AS runner
 ENV NODE_ENV=production
 COPY --from=builder /app .
-CMD ["node", "packages/db/dist/migrate.js"]
+CMD ["pnpm", "--filter", "@repo/db", "migrate"]

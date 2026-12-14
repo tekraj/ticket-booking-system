@@ -1,7 +1,7 @@
 import { check, integer, pgTable, smallint, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { SEAT_MAP_STATUSES } from "../../constants/seat-maps.js";
-import { id, oneOf, restrict, timestamps, timestamptz } from "../columns.js";
-import { venues } from "./venues.js";
+import { SEAT_MAP_STATUSES } from "../../constants/seat-maps";
+import { id, oneOf, restrict, timestamps, timestamptz } from "../columns";
+import { venues } from "./venues";
 
 export const seatMaps = pgTable(
   "seat_maps",

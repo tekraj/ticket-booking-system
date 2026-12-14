@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, pgTable, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { id, imageColumns, restrict, timestamps } from "../columns.js";
-import { venues } from "./venues.js";
+import { id, imageColumns, restrict, timestamps } from "../columns";
+import { venues } from "./venues";
 
 export const venueImages = pgTable(
   "venue_images",

@@ -11,13 +11,9 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import {
-  DEFAULT_CURRENCY,
-  MAX_PAYMENT_ATTEMPTS,
-  PAYMENT_STATUSES,
-} from "../../constants/payments.js";
-import { enumLiteral, id, literal, oneOf, restrict, timestamps, timestamptz } from "../columns.js";
-import { bookings } from "./bookings.js";
+import { DEFAULT_CURRENCY, MAX_PAYMENT_ATTEMPTS, PAYMENT_STATUSES } from "../../constants/payments";
+import { enumLiteral, id, literal, oneOf, restrict, timestamps, timestamptz } from "../columns";
+import { bookings } from "./bookings";
 
 export const payments = pgTable(
   "payments",

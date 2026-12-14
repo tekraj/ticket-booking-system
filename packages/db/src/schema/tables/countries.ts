@@ -1,5 +1,5 @@
 import { char, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { id, timestamps } from "../columns.js";
+import { id, timestamps } from "../columns";
 
 export const countries = pgTable(
   "countries",

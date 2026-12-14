@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { USER_ROLES } from "../../constants/users.js";
-import { id, live, oneOf, timestamps, timestamptz } from "../columns.js";
+import { USER_ROLES } from "../../constants/users";
+import { id, live, oneOf, timestamps, timestamptz } from "../columns";
 
 export const users = pgTable(
   "users",

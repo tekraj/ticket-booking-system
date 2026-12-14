@@ -1,8 +1,8 @@
 import { check, pgTable, smallint, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { PERFORMER_ROLES } from "../../constants/events.js";
-import { id, live, oneOf, restrict, timestamps } from "../columns.js";
-import { events } from "./events.js";
-import { performers } from "./performers.js";
+import { PERFORMER_ROLES } from "../../constants/events";
+import { id, live, oneOf, restrict, timestamps } from "../columns";
+import { events } from "./events";
+import { performers } from "./performers";
 
 export const eventPerformers = pgTable(
   "event_performers",

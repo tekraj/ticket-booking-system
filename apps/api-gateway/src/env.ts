@@ -1,10 +1,12 @@
 import { createEnv } from "@t3-oss/env-core";
 import { z } from "zod";
-import { dbEnv } from "@repo/db";
 
 export const env = createEnv({
-  extends: [dbEnv],
   server: {
+    DATABASE_WRITE_URL: z.url(),
+    DATABASE_READ_URL: z.url(),
+    CATALOG_DATABASE_WRITE_URL: z.url(),
+    CATALOG_DATABASE_READ_URL: z.url(),
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     PORT: z.coerce.number().int().positive().default(4000),
     REDIS_URL: z.url(),

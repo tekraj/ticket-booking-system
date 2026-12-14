@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, numeric, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { id, live, restrict, timestamps } from "../columns.js";
-import { cities } from "./cities.js";
+import { id, live, restrict, timestamps } from "../columns";
+import { cities } from "./cities";
 
 export const venues = pgTable(
   "venues",

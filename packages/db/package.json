@@ -4,22 +4,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./constants": {
-      "types": "./dist/constants/index.d.ts",
-      "default": "./dist/constants/index.js"
-    }
+    ".": "./src/index.ts",
+    "./constants": "./src/constants/index.ts"
   },
   "files": [
-    "dist",
+    "src",
     "drizzle"
   ],
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch --preserveWatchOutput",
     "check-types": "tsc --noEmit",
     "generate": "pnpm run generate:catalog && pnpm run generate:shard",
     "generate:catalog": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs generate --config drizzle.catalog.config.ts",
@@ -35,7 +27,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@repo/typescript-config": "workspace:*",
+    "@avodah-inc/tsconfig": "workspace:*",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",

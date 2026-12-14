@@ -12,4 +12,6 @@ createServer((req, res) => {
     return;
   }
   trpcHandler(req, res);
-}).listen(env.PORT, () => console.log(`api-gateway listening on :${env.PORT}`));
+}).listen(env.PORT, () => {
+  console.info(`api-gateway listening on :${env.PORT.toString()}`);
+});

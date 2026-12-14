@@ -9,9 +9,9 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { DEFAULT_CURRENCY } from "../../constants/payments.js";
-import { id, live, restrict, timestamps } from "../columns.js";
-import { events } from "./events.js";
+import { DEFAULT_CURRENCY } from "../../constants/payments";
+import { id, live, restrict, timestamps } from "../columns";
+import { events } from "./events";
 
 export const eventTiers = pgTable(
   "event_tiers",

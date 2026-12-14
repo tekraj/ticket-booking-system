@@ -24,7 +24,7 @@
     "zustand": "5.1.0"
   },
   "devDependencies": {
-    "@repo/typescript-config": "workspace:*",
+    "@avodah-inc/tsconfig": "workspace:*",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

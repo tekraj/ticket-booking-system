@@ -1,8 +1,8 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
-import { env } from "./env.js";
-import * as catalogSchema from "./schema/catalog.js";
-import * as shardSchema from "./schema/shard.js";
+import { env } from "./env";
+import * as catalogSchema from "./schema/catalog";
+import * as shardSchema from "./schema/shard";
 
 export type ShardDatabase = NodePgDatabase<typeof shardSchema> & { $client: Pool };
 export type CatalogDatabase = NodePgDatabase<typeof catalogSchema> & { $client: Pool };

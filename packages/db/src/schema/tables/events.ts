@@ -1,14 +1,9 @@
-import { sql } from "drizzle-orm";
 import { check, index, pgTable, smallint, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import {
-  DEFAULT_HOLD_MINUTES,
-  EVENT_STATUSES,
-  MAX_TICKETS_PER_FAN,
-} from "../../constants/events.js";
-import { id, live, oneOf, restrict, timestamps, timestamptz } from "../columns.js";
-import { genres } from "./genres.js";
-import { seatMaps } from "./seat-maps.js";
-import { venues } from "./venues.js";
+import { DEFAULT_HOLD_MINUTES, EVENT_STATUSES, MAX_TICKETS_PER_FAN } from "../../constants/events";
+import { id, live, oneOf, restrict, timestamps, timestamptz } from "../columns";
+import { genres } from "./genres";
+import { seatMaps } from "./seat-maps";
+import { venues } from "./venues";
 
 export const events = pgTable(
   "events",

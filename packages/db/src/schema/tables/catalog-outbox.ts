@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { CATALOG_OUTBOX_JOBS } from "../../constants/outbox.js";
-import { oneOf, outboxColumns } from "../columns.js";
+import { CATALOG_OUTBOX_JOBS } from "../../constants/outbox";
+import { oneOf, outboxColumns } from "../columns";
 
 export const catalogOutbox = pgTable(
   "outbox",

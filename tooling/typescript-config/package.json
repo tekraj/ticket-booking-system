@@ -1,0 +1,13 @@
+{
+  "name": "@avodah-inc/tsconfig",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "base.json",
+    "node.json",
+    "react.json",
+    "vite.json",
+    "react-library.json"
+  ]
+}

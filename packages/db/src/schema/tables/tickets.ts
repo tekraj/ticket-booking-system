@@ -8,13 +8,13 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { TICKET_STATUSES } from "../../constants/events.js";
-import { enumLiteral, id, oneOf, restrict, timestamps } from "../columns.js";
-import { bookings } from "./bookings.js";
-import { events } from "./events.js";
-import { eventTiers } from "./event-tiers.js";
-import { seatMapSeats } from "./seat-map-seats.js";
-import { seatMapSections } from "./seat-map-sections.js";
+import { TICKET_STATUSES } from "../../constants/events";
+import { enumLiteral, id, oneOf, restrict, timestamps } from "../columns";
+import { bookings } from "./bookings";
+import { events } from "./events";
+import { eventTiers } from "./event-tiers";
+import { seatMapSeats } from "./seat-map-seats";
+import { seatMapSections } from "./seat-map-sections";
 
 export const tickets = pgTable(
   "tickets",

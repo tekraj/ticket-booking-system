@@ -16,4 +16,4 @@ FROM base AS runner
 ENV NODE_ENV=production
 COPY --from=builder /app .
 EXPOSE 4000
-CMD ["node", "apps/api-gateway/dist/index.js"]
+CMD ["pnpm", "--filter", "api-gateway", "start"]

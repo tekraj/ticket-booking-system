@@ -6,7 +6,7 @@ import {
   replica,
   type CatalogDatabase,
   type ShardDatabase,
-} from "./client.js";
+} from "./client";
 
 export const db: PgWithReplicas<ShardDatabase> = withReplicas(primary, [replica]);
 
@@ -16,6 +16,5 @@ export const catalogDB: PgWithReplicas<CatalogDatabase> = withReplicas(catalogPr
 
 export { catalogPrimary, primary };
 export type { CatalogDatabase, ShardDatabase };
-export { env as dbEnv } from "./env.js";
-export * from "./constants/index.js";
-export * from "./schema/index.js";
+export * from "./constants/index";
+export * from "./schema/index";

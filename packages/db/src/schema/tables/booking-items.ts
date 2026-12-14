@@ -1,8 +1,8 @@
 import { index, integer, pgTable, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { id, restrict, timestamps } from "../columns.js";
-import { bookings } from "./bookings.js";
-import { eventTiers } from "./event-tiers.js";
-import { tickets } from "./tickets.js";
+import { id, restrict, timestamps } from "../columns";
+import { bookings } from "./bookings";
+import { eventTiers } from "./event-tiers";
+import { tickets } from "./tickets";
 
 export const bookingItems = pgTable(
   "booking_items",
