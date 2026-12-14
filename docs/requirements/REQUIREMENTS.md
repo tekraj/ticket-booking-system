@@ -1,6 +1,6 @@
 # Dhoomdhaam — System Requirements
 
-> What Dhoomdhaam must do, and how well. How the architecture meets each requirement is in the [README](README.md#2-how-the-architecture-meets-the-requirements).
+> What Dhoomdhaam must do, and how well. How the architecture meets each requirement is in the [README](../../README.md#2-how-the-architecture-meets-the-requirements).
 
 **Source:** `Take Home Assignment.pdf` in this repository. Items marked **Dhoomdhaam** are targets we added to make the design concrete.
 
@@ -52,8 +52,8 @@ The assignment asks for the availability, scale and performance targets to be **
 | **Booking latency** | p95 < 500 ms for a booking request | Assignment |
 | **Latency per action** (p95, from any continent) | Reserve < 400 ms · Pay < 500 ms · Browse < 100 ms · Live update on screen < 1 s | Dhoomdhaam |
 | **Consistency** | Strong for sales; displayed availability typically under a second behind | Dhoomdhaam |
-| **Durability** | No confirmed sale lost if a server or an Availability Zone fails; after a whole-region loss, every confirmed sale is restored before sales reopen | Dhoomdhaam |
-| **Recovery** | A server or AZ failure recovers automatically in under a minute; a region failure moves its events to another region in about 15 minutes, while browsing continues | Dhoomdhaam |
+| **Durability** | No confirmed sale lost if a server, an Availability Zone or a whole region fails: a sale is confirmed only once it is stored in two regions. A hold not yet paid for survives a region failover, except one taken in the last second before the failure; its user picks seats again | Dhoomdhaam |
+| **Recovery** | A server, AZ or service failure recovers automatically inside its region in under a minute. A region failure moves its events to the nearest region where Dhoomdhaam already runs, which takes bookings within about 15 minutes, while browsing continues; no region is kept only as a standby | Dhoomdhaam |
 | **Retention** | Bookings and payments 7 years; idempotency keys 24 h; logs 30 days | Dhoomdhaam |
 
 ---

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Dhoomdhaam is a global event ticket booking platform whose core guarantee is that no ticket is ever sold twice. The repository holds two things at different stages:
 
-- **The architecture** (README.md and `docs/`) describes the full production design on AWS: cells per region, Aurora Global Database, Redis seat locks, payment-service, background jobs on Lambda + SQS + EventBridge Scheduler, and Centrifugo for live seat maps.
+- **The architecture** (README.md and `docs/`) describes the full production design on AWS: cells (self-contained copies of the booking back end; each cell's Aurora database is the write shard for its events, with a failover copy in the nearest other region that is promoted if its own is lost), one read database per region merged from every shard by PostgreSQL logical replication, a Redis per cell as an ElastiCache Global Datastore (seat holds, which reach the database only when the fan pays, and per-event seat streams copied to every region for the live seat map), payment-service, background jobs on Lambda + SQS + EventBridge Scheduler, and Centrifugo for live seat maps.
 - **The code** is an early local slice of it: the React app, the api-gateway, the database package, and Redis + Centrifugo for realtime. payment-service, worker-service, catalog-service and notification-service exist only in the docs so far.
 
 ## Commands
@@ -37,7 +37,7 @@ pnpm db:migrate && pnpm dev  # web on :5173 (Vite), api-gateway on :4000
 
 In compose, `nginx` is the only entry point for the browser. The `web` service only builds: its image copies the Vite build into the `web-dist` volume and exits, and nginx serves that volume. nginx also reverse-proxies `/trpc/` to the api-gateway and `/notification/*` to Centrifugo (WebSocket upgrade included). The api-gateway has no WebSocket code: it only signs connection tokens and publishes.
 
-Postgres primary is on :5432 and its streaming replica on :5433 (the replica is cloned with `pg_basebackup` on first start). Their data is bind-mounted under `./data/`; delete those folders to reset. Centrifugo's admin UI is only at http://localhost:8000 (password in docker-compose.yml); nginx does not proxy Centrifugo's admin, API or metrics. The `migrate` compose service applies migrations before the api-gateway starts. Compose doesn't recreate a container when only a mounted config file changes, so run `docker compose restart centrifugo` (or `nginx`) after editing their config.
+Postgres primary is on :5432 and its streaming replica on :5433 (the replica is cloned with `pg_basebackup` on first start). Both run `postgres:18.6`, the engine of production's Aurora PostgreSQL 18.6.2; keep the image's minor version at or below Aurora's. Their data is bind-mounted under `./data/` and lives in `18/docker` inside each folder (the image's PostgreSQL 18 layout); delete those folders to reset. Centrifugo's admin UI is only at http://localhost:8000 (password in docker-compose.yml); nginx does not proxy Centrifugo's admin, API or metrics. The `migrate` compose service applies migrations before the api-gateway starts. Compose doesn't recreate a container when only a mounted config file changes, so run `docker compose restart centrifugo` (or `nginx`) after editing their config.
 
 ## Code architecture
 
@@ -73,6 +73,6 @@ Constraints that span files:
 ## Architecture documents
 
 - `README.md` is the architecture blueprint: it describes the system as it will be built, never as "proposed" or "not implemented". It maps each requirement to its solution, carries short per-service summaries, and keeps rationale only in §11 (trade-offs).
-- Full flows for each service live in `docs/services/<service>.md`. Requirements and business rules live in `docs/requirements/REQUIREMENTS.md`; the cost model lives in `docs/cost/COST.md`.
+- Full flows for each service live in `docs/services/<service>.md`. Requirements and business rules live in `docs/requirements/REQUIREMENTS.md`; the cost model lives in `docs/cost/COST.md`; the data flow and schema design live in `docs/database/DATABASE-DESIGN.md`, the one document with column-level detail; the Redis design (what each cell's Redis holds, seat streams, expiry, failover) lives in `docs/redis/REDIS-DESIGN.md`.
 - When a flow changes, update the service doc and its README summary together, and COST.md if the topology changes.
 - Keep these documents top-level: no JSON payloads, column-level schemas, config minutiae or code.

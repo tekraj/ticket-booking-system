@@ -5,7 +5,6 @@ x-postgres-env: &postgres-env
   POSTGRES_PASSWORD: dhoomdhaam
   POSTGRES_DB: dhoomdhaam
   REPLICATION_PASSWORD: replicator
-  PGDATA: /var/lib/postgresql/data/pgdata
 
 # Local development secrets only; production keeps them in AWS Secrets Manager.
 x-centrifugo-token-secret: &centrifugo-token-secret dhoomdhaam-local-connection-secret
@@ -16,13 +15,14 @@ x-database-urls: &database-urls
 
 services:
   postgres-primary:
-    image: postgres:17
+    # Matches the engine of Aurora PostgreSQL 18.6.2 in production.
+    image: postgres:18.6
     environment: *postgres-env
     command: postgres -c wal_level=replica -c max_wal_senders=10 -c wal_keep_size=256MB
     ports:
       - "5432:5432"
     volumes:
-      - postgres-primary:/var/lib/postgresql/data
+      - postgres-primary:/var/lib/postgresql
       - ./compose/postgres/primary-init.sh:/docker-entrypoint-initdb.d/01-replication.sh:ro
     networks:
       - dhoomdhaam
@@ -33,7 +33,8 @@ services:
       retries: 30
 
   postgres-replica:
-    image: postgres:17
+    # Matches the engine of Aurora PostgreSQL 18.6.2 in production.
+    image: postgres:18.6
     environment:
       <<: *postgres-env
       PRIMARY_HOST: postgres-primary
@@ -41,7 +42,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - postgres-replica:/var/lib/postgresql/data
+      - postgres-replica:/var/lib/postgresql
       - ./compose/postgres/replica-entrypoint.sh:/scripts/replica-entrypoint.sh:ro
     depends_on:
       postgres-primary:
