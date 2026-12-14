@@ -1,14 +1,22 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { Pool } from "pg";
 import { env } from "./env.js";
-import * as schema from "./schema.js";
+import * as catalogSchema from "./schema/catalog.js";
+import * as shardSchema from "./schema/shard.js";
 
-export type Database = NodePgDatabase<typeof schema> & { $client: Pool };
+export type ShardDatabase = NodePgDatabase<typeof shardSchema> & { $client: Pool };
+export type CatalogDatabase = NodePgDatabase<typeof catalogSchema> & { $client: Pool };
 
-export function connect(connectionString: string): Database {
-  return drizzle({ connection: { connectionString }, schema });
+export function connectShard(connectionString: string): ShardDatabase {
+  return drizzle({ connection: { connectionString }, schema: shardSchema });
 }
 
-export const primary: Database = connect(env.DATABASE_WRITE_URL);
+export function connectCatalog(connectionString: string): CatalogDatabase {
+  return drizzle({ connection: { connectionString }, schema: catalogSchema });
+}
 
-export const replica: Database = connect(env.DATABASE_READ_URL);
+export const primary: ShardDatabase = connectShard(env.DATABASE_WRITE_URL);
+export const replica: ShardDatabase = connectShard(env.DATABASE_READ_URL);
+
+export const catalogPrimary: CatalogDatabase = connectCatalog(env.CATALOG_DATABASE_WRITE_URL);
+export const catalogReplica: CatalogDatabase = connectCatalog(env.CATALOG_DATABASE_READ_URL);

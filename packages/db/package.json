@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./constants": {
+      "types": "./dist/constants/index.d.ts",
+      "default": "./dist/constants/index.js"
     }
   },
   "files": [
@@ -17,9 +21,12 @@
     "build": "tsc",
     "dev": "tsc --watch --preserveWatchOutput",
     "check-types": "tsc --noEmit",
-    "generate": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs generate",
+    "generate": "pnpm run generate:catalog && pnpm run generate:shard",
+    "generate:catalog": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs generate --config drizzle.catalog.config.ts",
+    "generate:shard": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs generate --config drizzle.shard.config.ts",
     "migrate": "tsx --env-file-if-exists=.env src/migrate.ts",
-    "studio": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs studio"
+    "studio": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs studio --config drizzle.shard.config.ts",
+    "studio:catalog": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs studio --config drizzle.catalog.config.ts"
   },
   "dependencies": {
     "@t3-oss/env-core": "0.13.11",

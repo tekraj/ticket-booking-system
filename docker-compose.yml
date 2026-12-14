@@ -9,9 +9,13 @@ x-postgres-env: &postgres-env
 # Local development secrets only; production keeps them in AWS Secrets Manager.
 x-centrifugo-token-secret: &centrifugo-token-secret dhoomdhaam-local-connection-secret
 
+# Locally one server holds both databases: the write shard (dhoomdhaam) and the catalog
+# (dhoomdhaam_catalog, created by the migrate service if missing).
 x-database-urls: &database-urls
   DATABASE_WRITE_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-primary:5432/dhoomdhaam
   DATABASE_READ_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-replica:5432/dhoomdhaam
+  CATALOG_DATABASE_WRITE_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-primary:5432/dhoomdhaam_catalog
+  CATALOG_DATABASE_READ_URL: postgres://dhoomdhaam:dhoomdhaam@postgres-replica:5432/dhoomdhaam_catalog
 
 services:
   postgres-primary:

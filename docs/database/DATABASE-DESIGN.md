@@ -5,7 +5,7 @@
 | | |
 |---|---|
 | **Status** | Draft v2.6 for discussion · 2026-12-14 |
-| **Store** | PostgreSQL 18: Aurora PostgreSQL 18.6.2 in production, `postgres:18.6` locally; Drizzle ORM in `packages/db` |
+| **Store** | PostgreSQL 18: Aurora PostgreSQL 18.6.2 in production, `postgres:18.6` locally; Drizzle ORM in `packages/db`, with one client per database: `catalogDB` for the catalog database and `db` for the write shard |
 | **Scope** | Places and venues, seat maps and the admin tools that build them, the catalog, users, bookings, payments, seat history and the outbox; the three kinds of database (the catalog database, write shards, read databases), which one holds each table and how rows reach the others. Redis, SQS, S3 and Centrifugo state are listed only to show what is *not* in the database; Redis itself is designed in [REDIS-DESIGN.md](../redis/REDIS-DESIGN.md) |
 
 **Contents:** [1. Principles](#1-principles) · [2. What lives where](#2-what-lives-where) · [3. The databases](#3-the-databases) · [4. Key decisions](#4-key-decisions) · [5. Entities](#5-entities) · [6. Data flow](#6-data-flow) · [7. Admin: building a seat plan](#7-admin-building-a-seat-plan) · [8. Schema](#8-schema) · [9. How the schema enforces the rules](#9-how-the-schema-enforces-the-rules) · [10. Open questions](#10-open-questions) · [11. Build order](#11-build-order)
@@ -46,7 +46,7 @@
 
 ## 3. The databases
 
-Locally, one database holds every table, with a streaming replica for reads. In production, writes are **sharded by event location** and **every region reads everything** ([README §3.2](../../README.md#32-cells-write-shards-and-read-databases)). That takes three kinds of PostgreSQL database, and each table's rows are written in exactly one of them:
+Locally, one Postgres server holds two databases, the catalog database and one write shard, with a streaming replica for reads. In production, writes are **sharded by event location** and **every region reads everything** ([README §3.2](../../README.md#32-cells-write-shards-and-read-databases)). That takes three kinds of PostgreSQL database, and each table's rows are written in exactly one of them:
 
 ```mermaid
 flowchart LR
@@ -487,7 +487,7 @@ Today's grid (rows A–G in aisle blocks, plus a standing floor) becomes one sea
 | **Status columns** | `text` with a CHECK listing the allowed values (typed as a union in Drizzle), not Postgres enums: adding or retiring a value is a plain backward-compatible migration |
 | **Money** | `*_cents integer` with `currency char(3)`, always `USD` for now |
 | **Time** | `timestamptz`, stored in UTC; shown in the time zone of the venue's city |
-| **Database** | Each heading below names the database that writes its tables (§3.1). Locally, one database holds them all |
+| **Database** | Each heading below names the database that writes its tables (§3.1). Locally, both databases are on one server |
 | **Foreign keys** | Within one database only. In a shard, keys to `venues`, `seat_maps`, `seat_map_sections`, `seat_map_seats`, `genres` and `performers` point at the shard's copies (§3.5); `user_id` columns have no foreign key (§3.7). Restrict hard deletes everywhere |
 | **Abbreviations** | PK primary key, FK foreign key, UQ unique |
 
@@ -555,7 +555,7 @@ Index: (`city_id`).
 | `venue_id` | uuid | FK → `venues` |
 | `name` | text | "Concert, end stage" |
 | `version` | smallint | 1, 2, …; UQ (`venue_id`, `name`, `version`) |
-| `based_on_id` | uuid | FK → `seat_maps`; the version it was copied from |
+| `based_on_id` | uuid | The version it was copied from. No FK: a shard holds only the versions its events use |
 | `status` | text | `DRAFT`, `PUBLISHED`, `ARCHIVED` |
 | `width`, `height` | integer | Canvas size in map units |
 | `background_image_key` | text | Optional floor plan traced in the designer |
