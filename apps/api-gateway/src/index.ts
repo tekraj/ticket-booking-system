@@ -1,17 +1,42 @@
 import { createServer } from "node:http";
 import { createHTTPHandler } from "@trpc/server/adapters/standalone";
+import { closeScheduledEventPublisher } from "@dhoomdhaam/event-manager";
+import { createContext } from "./context";
 import { env } from "./env.js";
-import { appRouter } from "./router.js";
+import { appRouter } from "./router";
 
-const trpcHandler = createHTTPHandler({ router: appRouter, basePath: "/trpc/" });
+const trpcHandler = createHTTPHandler({
+  router: appRouter,
+  basePath: "/trpc/",
+  createContext,
+});
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   if (req.url === "/health") {
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify({ status: "ok", service: "api-gateway" }));
     return;
   }
   trpcHandler(req, res);
-}).listen(env.PORT, () => {
+});
+
+server.listen(env.PORT, () => {
   console.info(`api-gateway listening on :${env.PORT.toString()}`);
 });
+
+function shutdown(signal: string): void {
+  console.info(`api-gateway received ${signal}; shutting down`);
+  server.close((error) => {
+    if (error) {
+      console.error("api-gateway failed to close its HTTP server", error);
+      process.exitCode = 1;
+    }
+    void closeScheduledEventPublisher().catch((cause: unknown) => {
+      console.error("api-gateway failed to close its event queue", cause);
+      process.exitCode = 1;
+    });
+  });
+}
+
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));

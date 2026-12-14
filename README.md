@@ -589,7 +589,9 @@ pnpm --filter @dhoomdhaam/api-gateway dev
 
 In local Vite development, the web app connects directly to Centrifugo over WebSocket at `ws://localhost:8000/connection/websocket`. The API gateway stays on port 4000; the Vite server does not proxy notifications.
 
-The development Compose file publishes Redis on host port 6380 (container port 6379) to avoid colliding with the full-stack Compose Redis. Host-run apps use `REDIS_URL=redis://localhost:6380`.
+The development and full-stack Compose files publish Redis on host port 6379. Host-run apps use `REDIS_URL=redis://localhost:6379`; do not run both Compose stacks simultaneously because they share this host port.
+
+The web app asks for a name and stores a JWT in the browser so bookings can be restored after refresh. This is a prototype-only, name-based identity with no verification; anyone who enters the same name can access those bookings. Set `WEB_USER_JWT_SECRET_KEY` in `.env` to a random secret of at least 32 characters. Do not use this login flow for production or sensitive data.
 
 Stop the infrastructure with `docker compose -f docker-compose-dev.yml down`.
 

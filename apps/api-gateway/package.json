@@ -1,5 +1,5 @@
 {
-  "name": "api-gateway",
+  "name": "@dhoomdhaam/api-gateway",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -10,20 +10,22 @@
   },
   "scripts": {
     "build": "tsc",
-    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
-    "start": "tsx --env-file-if-exists=.env src/index.ts",
+    "dev": "pnpm --filter @dhoomdhaam/event-manager build && pnpm --filter @dhoomdhaam/cache-manager build && tsx watch --env-file-if-exists=../../.env --env-file-if-exists=.env src/index.ts",
+    "start": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env src/index.ts",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
-    "@repo/db": "workspace:*",
+    "@dhoomdhaam/cache-manager": "workspace:*",
+    "@dhoomdhaam/event-manager": "workspace:*",
+    "@dhoomdhaam/db": "workspace:*",
+    "@dhoomdhaam/types": "workspace:*",
     "@t3-oss/env-core": "0.13.11",
     "@trpc/server": "11.36.14",
     "drizzle-orm": "0.45.4",
-    "ioredis": "6.1.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@avodah-inc/tsconfig": "workspace:*",
+    "@dhoomdhaam/tsconfig": "workspace:*",
     "@types/node": "26.6.12",
     "tsx": "4.23.15",
     "typescript": "7.0.2"

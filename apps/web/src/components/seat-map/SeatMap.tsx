@@ -1,15 +1,20 @@
-import type { Seat, SeatPlan, SeatSection } from "../../data/seat-plan";
+import type { Seat, SeatPlan, SeatSection } from "@dhoomdhaam/types";
 import { formatPrice } from "../../lib/format";
 import { MAX_TICKETS_PER_EVENT, TIER_IDS, TIERS } from "../../lib/tiers";
 import { ticketCount, useEventSelection, useSelectionStore } from "../../stores/selection-store";
 
-type Props = { eventId: string; plan: SeatPlan };
+type Props = {
+  eventId: string;
+  plan: SeatPlan;
+  ownedTicketIds: string[];
+  bookedTicketIds: string[];
+};
 
 /** Stage at the top, then VIP and Front Row seats, then the GA standing floor. */
-export function SeatMap({ eventId, plan }: Props) {
+export function SeatMap({ eventId, plan, ownedTicketIds, bookedTicketIds }: Props) {
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6">
-      <Legend />
+      <Legend prices={plan.prices} />
 
       <div className="mt-6 overflow-x-auto pb-2">
         <div className="mx-auto flex w-max min-w-full flex-col items-center gap-8">
@@ -23,28 +28,39 @@ export function SeatMap({ eventId, plan }: Props) {
               eventId={eventId}
               section={section}
               available={plan.available[section.tier]}
+              price={plan.prices[section.tier]}
+              ownedTicketIds={ownedTicketIds}
+              bookedTicketIds={bookedTicketIds}
             />
           ))}
 
-          <GaArea eventId={eventId} remaining={plan.ga.remaining} capacity={plan.ga.capacity} />
+          <GaArea
+            eventId={eventId}
+            remaining={
+              plan.ga.remaining +
+              plan.ga.ticketIds.filter((ticketId) => ownedTicketIds.includes(ticketId)).length
+            }
+            capacity={plan.ga.capacity}
+            price={plan.prices.ga}
+          />
         </div>
       </div>
     </section>
   );
 }
 
-function Legend() {
+function Legend({ prices }: { prices: SeatPlan["prices"] }) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-stone-600">
       {TIER_IDS.map((tier) => (
         <li key={tier} className="flex items-center gap-1.5">
           <span className={`h-3 w-3 rounded-sm ${TIERS[tier].swatch}`} />
-          {TIERS[tier].label} · {formatPrice(TIERS[tier].price)}
+          {TIERS[tier].label} · {formatPrice(prices[tier])}
         </li>
       ))}
       <li className="flex items-center gap-1.5">
-        <span className="h-3 w-3 rounded-sm bg-stone-900 ring-2 ring-rose-400 ring-offset-1" />
-        Your pick
+        <span className="h-3 w-3 rounded-sm bg-orange-400" />
+        Your ticket
       </li>
       <li className="flex items-center gap-1.5">
         <span className="h-3 w-3 rounded-sm border border-stone-300 bg-[repeating-linear-gradient(45deg,var(--color-stone-200)_0_2px,transparent_2px_4px)]" />
@@ -62,10 +78,16 @@ function SeatedSection({
   eventId,
   section,
   available,
+  price,
+  ownedTicketIds,
+  bookedTicketIds,
 }: {
   eventId: string;
   section: SeatSection;
   available: number;
+  price: number;
+  ownedTicketIds: string[];
+  bookedTicketIds: string[];
 }) {
   const tier = TIERS[section.tier];
   return (
@@ -73,7 +95,7 @@ function SeatedSection({
       <SectionHeading
         swatch={tier.swatch}
         label={tier.label}
-        price={tier.price}
+        price={price}
         note={`${available} seats left`}
       />
       <div className="flex flex-col gap-1.5">
@@ -84,7 +106,14 @@ function SeatedSection({
               {row.blocks.map((block, index) => (
                 <div key={index} className="flex gap-1">
                   {block.map((seat) => (
-                    <SeatButton key={seat.id} eventId={eventId} seat={seat} />
+                    <SeatButton
+                      key={seat.id}
+                      eventId={eventId}
+                      seat={seat}
+                      price={price}
+                      ownedTicketIds={ownedTicketIds}
+                      bookedTicketIds={bookedTicketIds}
+                    />
                   ))}
                 </div>
               ))}
@@ -97,49 +126,86 @@ function SeatedSection({
   );
 }
 
-function SeatButton({ eventId, seat }: { eventId: string; seat: Seat }) {
+function SeatButton({
+  eventId,
+  seat,
+  price,
+  ownedTicketIds,
+  bookedTicketIds,
+}: {
+  eventId: string;
+  seat: Seat;
+  price: number;
+  ownedTicketIds: string[];
+  bookedTicketIds: string[];
+}) {
   const selection = useEventSelection(eventId);
   const toggleSeat = useSelectionStore((state) => state.toggleSeat);
   const tier = TIERS[seat.tier];
+  const selected = selection.seatIds.includes(seat.id);
+  const owned = seat.status === "held" && ownedTicketIds.includes(seat.id);
+  const booked = seat.status === "sold" && bookedTicketIds.includes(seat.id);
   const name = `${tier.label}, row ${seat.row}, seat ${seat.number}`;
   const shape =
     "grid h-6 w-6 place-items-center rounded-t-md rounded-b-sm border text-[10px] leading-none font-medium";
 
-  if (seat.status !== "available") {
+  if (booked || (seat.status !== "available" && !selected)) {
     const held = seat.status === "held";
+    const unavailable = seat.status === "blocked";
     return (
       <span
         role="img"
-        aria-label={`${name}, ${held ? "held by another fan" : "sold"}`}
-        title={held ? "Held by another fan" : "Sold"}
+        aria-label={`${name}, ${booked ? "booked by you" : held ? "held by another fan" : unavailable ? "unavailable" : "sold"}`}
+        title={
+          booked
+            ? "Booked by you"
+            : held
+              ? "Held by another fan"
+              : unavailable
+                ? "Unavailable"
+                : "Sold"
+        }
         className={`${shape} ${
-          held
-            ? "border-stone-300 bg-[repeating-linear-gradient(45deg,var(--color-stone-200)_0_2px,transparent_2px_4px)] text-stone-400"
-            : "border-stone-300 bg-stone-300 text-stone-400"
+          booked
+            ? "border-orange-600 bg-orange-400 text-white"
+            : held
+              ? "border-stone-300 bg-[repeating-linear-gradient(45deg,var(--color-stone-200)_0_2px,transparent_2px_4px)] text-stone-400"
+              : "border-stone-300 bg-stone-300 text-stone-400"
         }`}
-      />
+      >
+        {booked ? seat.number : ""}
+      </span>
     );
   }
 
-  const selected = selection.seatIds.includes(seat.id);
   const atLimit = !selected && ticketCount(selection) >= MAX_TICKETS_PER_EVENT;
+  const isAvailable = seat.status === "available";
+  const selectable = isAvailable || owned;
   return (
     <button
       type="button"
       aria-pressed={selected}
-      aria-label={`${name}, ${formatPrice(tier.price)}`}
+      aria-label={`${name}, ${formatPrice(price)}`}
       title={
-        atLimit
-          ? `Limit of ${MAX_TICKETS_PER_EVENT} tickets reached`
-          : `Row ${seat.row}, seat ${seat.number} · ${formatPrice(tier.price)}`
+        !selectable
+          ? `${seat.status === "held" ? "Held by another fan" : seat.status === "blocked" ? "Unavailable" : "Sold"}; remove it from your selection`
+          : atLimit
+            ? `Limit of ${MAX_TICKETS_PER_EVENT} tickets reached`
+            : `Row ${seat.row}, seat ${seat.number}`
       }
       disabled={atLimit}
       onClick={() => toggleSeat(eventId, seat.id)}
       className={`${shape} cursor-pointer transition focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
-        selected ? `${tier.selected} ring-2 ring-rose-400 ring-offset-1` : tier.available
+        selected && selectable
+          ? `${owned ? "border-orange-600 bg-orange-400 text-white shadow-sm" : tier.selected} ring-2 ring-orange-500 ring-offset-1`
+          : isAvailable
+            ? tier.available
+            : seat.status === "held"
+              ? "border-stone-300 bg-[repeating-linear-gradient(45deg,var(--color-stone-200)_0_2px,transparent_2px_4px)] text-stone-400"
+              : "border-stone-400 bg-stone-300 text-stone-500"
       }`}
     >
-      {seat.number}
+      {isAvailable || owned ? seat.number : "×"}
     </button>
   );
 }
@@ -148,10 +214,12 @@ function GaArea({
   eventId,
   remaining,
   capacity,
+  price,
 }: {
   eventId: string;
   remaining: number;
   capacity: number;
+  price: number;
 }) {
   const selection = useEventSelection(eventId);
   const setGaQuantity = useSelectionStore((state) => state.setGaQuantity);
@@ -164,7 +232,7 @@ function GaArea({
       <SectionHeading
         swatch={tier.swatch}
         label={tier.label}
-        price={tier.price}
+        price={price}
         note={`${remaining} of ${capacity} spots left`}
       />
       <div

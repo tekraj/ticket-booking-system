@@ -4,13 +4,13 @@ WORKDIR /app
 
 FROM base AS pruner
 COPY . .
-RUN turbo prune api-gateway --docker
+RUN turbo prune @dhoomdhaam/api-gateway --docker
 
 FROM base AS builder
 COPY --from=pruner /app/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /app/out/full/ .
-RUN turbo run build --filter=api-gateway
+RUN turbo run build --filter=@dhoomdhaam/api-gateway
 
 FROM base AS runner
 ENV NODE_ENV=production

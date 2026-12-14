@@ -5,6 +5,7 @@ export const holdSchema = z
   .object({
     id: z.string().uuid(),
     eventId: z.string().uuid(),
+    userId: z.string().uuid().optional(),
     ticketIds: z.array(z.string().uuid()),
     items: z.array(
       z.object({
@@ -25,13 +26,13 @@ export const holdSchema = z
   });
 export type Hold = z.infer<typeof holdSchema>;
 
-  export const HOLD_EXPIRY_EVENT = "ticket.hold.expire";
-  export const holdExpiryEventSchema = z.object({
-    eventId: z.string().uuid(),
-    holdId: z.string().uuid(),
-    expiresAtMs: z.number().int().positive(),
-  });
-  export type HoldExpiryEvent = z.infer<typeof holdExpiryEventSchema>;
+export const HOLD_EXPIRY_EVENT = "ticket.hold.expire";
+export const holdExpiryEventSchema = z.object({
+  eventId: z.string().uuid(),
+  holdId: z.string().uuid(),
+  expiresAtMs: z.number().int().positive(),
+});
+export type HoldExpiryEvent = z.infer<typeof holdExpiryEventSchema>;
 
 export const syncHoldInputSchema = z
   .object({
@@ -80,8 +81,6 @@ export type ReserveInput = z.infer<typeof reserveInputSchema>;
 export const checkoutInputSchema = z.object({
   eventId: z.string().uuid(),
   holdId: z.string().uuid(),
-  buyerName: z.string().trim().min(1).max(160),
-  buyerEmail: z.email().trim().max(254),
   outcome: z.enum(["approve", "decline"]),
 });
 export type CheckoutInput = z.infer<typeof checkoutInputSchema>;

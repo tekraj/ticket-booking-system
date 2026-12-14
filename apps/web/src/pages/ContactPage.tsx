@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, type ReactNode } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldError } from "react-hook-form";
 import { CONTACT_TOPICS, contactSchema, type ContactFormValues } from "../schemas/contact";
 
 const MESSAGE_MAX = 1000;
@@ -141,7 +141,7 @@ export function ContactPage() {
 }
 
 /** Shared input styling plus the accessibility wiring between a control and its error. */
-function fieldProps(id: string, error: unknown) {
+function fieldProps(id: string, error: FieldError | undefined) {
   return {
     "aria-invalid": error ? true : undefined,
     "aria-describedby": error ? `${id}-error` : undefined,

@@ -99,6 +99,7 @@ services:
       REDIS_URL: redis://redis:6379
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-dhoomdhaam-local-admin-password}
+      WEB_USER_JWT_SECRET_KEY: ${WEB_USER_JWT_SECRET_KEY:-dhoomdhaam-local-web-user-jwt-secret-change-me}
       CENTRIFUGO_TOKEN_HMAC_SECRET_KEY: *centrifugo-token-secret
       CENTRIFUGO_STREAM: centrifugo:publications
     ports:

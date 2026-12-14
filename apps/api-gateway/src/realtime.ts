@@ -1,14 +1,7 @@
 import { createHmac } from "node:crypto";
-import { Redis } from "ioredis";
+import { publishRedisStreamEvent } from "@dhoomdhaam/event-manager/redis/stream-publisher";
+import { CONNECTION_TOKEN_TTL_SECONDS } from "./constants/realtime";
 import { env } from "./env.js";
-
-/** Connection tokens live this long; the Centrifugo SDK asks for a new one before expiry. */
-const CONNECTION_TOKEN_TTL_SECONDS = 10 * 60;
-
-/** Bound the stream so entries Centrifugo has already consumed don't pile up. */
-const STREAM_MAX_LENGTH = 10_000;
-
-const redis = new Redis(env.REDIS_URL, { lazyConnect: true });
 
 function base64Url(value: string | Buffer): string {
   return Buffer.from(value).toString("base64url");
@@ -28,23 +21,39 @@ export function createConnectionToken(userId: string): { token: string; expiresA
   return { token: `${header}.${claims}.${signature}`, expiresAt };
 }
 
+export function createEventConnectionToken(
+  eventId: string,
+  userId: string,
+): {
+  token: string;
+  expiresAt: number;
+  channel: string;
+} {
+  return {
+    ...createConnectionToken(userId),
+    channel: `seats:${eventId}`,
+  };
+}
+
 /**
  * Publishes to a Centrifugo channel through a Redis Stream. Centrifugo's
  * `redis_stream` consumer reads each entry and runs it as a server API command:
  * `method` names the command and `payload` holds its JSON request.
  */
-export async function publish(channel: string, data: unknown): Promise<string> {
-  const entryId = await redis.xadd(
-    env.CENTRIFUGO_STREAM,
-    "MAXLEN",
-    "~",
-    STREAM_MAX_LENGTH,
-    "*",
-    "method",
-    "publish",
-    "payload",
-    JSON.stringify({ channel, data }),
-  );
-  if (!entryId) throw new Error("Redis did not accept the stream entry");
-  return entryId;
+export async function publish<TData>(channel: string, data: TData): Promise<string> {
+  return publishRedisStreamEvent(env.CENTRIFUGO_STREAM, channel, data);
+}
+
+export async function publishSeatChange(
+  eventId: string,
+  ticketIds: string[],
+  status: "held" | "sold" | "available",
+  expiresAtMs?: number,
+): Promise<string> {
+  return publish(`seats:${eventId}`, {
+    eventId,
+    ticketIds,
+    status,
+    ...(expiresAtMs === undefined ? {} : { expiresAtMs }),
+  });
 }

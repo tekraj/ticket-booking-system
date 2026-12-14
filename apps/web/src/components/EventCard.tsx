@@ -1,13 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import type { EventSummary } from "../data/events";
-import { getSeatPlan, lowestAvailablePrice } from "../data/seat-plan";
+import type { EventSummary } from "@dhoomdhaam/types";
 import { eventDateParts, formatPrice } from "../lib/format";
 
 export function EventCard({ event }: { event: EventSummary }) {
   const { month, day } = eventDateParts(event.startsAt, event.timeZone);
-  const plan = getSeatPlan(event);
-  const fromPrice = lowestAvailablePrice(plan);
-  const ticketsLeft = plan.available.vip + plan.available.front + plan.available.ga;
+  const fromPrice = event.fromPrice;
+  const ticketsLeft = event.available.vip + event.available.front + event.available.ga;
   const sellingFast = fromPrice !== undefined && ticketsLeft < 100;
 
   return (

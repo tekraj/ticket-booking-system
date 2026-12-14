@@ -2,15 +2,14 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { EventCard } from "../components/EventCard";
 import { Pagination } from "../components/Pagination";
-import { EVENTS_PAGE_SIZE, listEvents } from "../data/events";
-import { formatPrice } from "../lib/format";
+import { EVENTS_PAGE_SIZE } from "@dhoomdhaam/types";
 import { TIER_IDS, TIERS } from "../lib/tiers";
 
 const route = getRouteApi("/");
 
 export function HomePage() {
-  const { q, page } = route.useSearch();
-  const result = listEvents({ q, page });
+  const { q } = route.useSearch();
+  const result = route.useLoaderData();
   const first = (result.page - 1) * EVENTS_PAGE_SIZE + 1;
   const last = first + result.items.length - 1;
 
@@ -81,8 +80,7 @@ function Hero() {
               className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5"
             >
               <span className={`h-2.5 w-2.5 rounded-full ${TIERS[tier].swatch}`} />
-              {TIERS[tier].label}
-              <span className="font-medium">{formatPrice(TIERS[tier].price)}</span>
+              {TIERS[tier].label} pricing is set per event
             </li>
           ))}
         </ul>

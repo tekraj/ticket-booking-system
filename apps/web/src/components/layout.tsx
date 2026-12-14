@@ -1,12 +1,27 @@
 import { Link, Outlet } from "@tanstack/react-router";
+import { WebUserLoginModal, useWebUserAuth } from "../auth/user-auth";
 
 /** Header and footer shared by every page; the routed page renders in between. */
 export function RootLayout() {
+  const { ready, user, error } = useWebUserAuth();
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
       <main className="flex-1">
-        <Outlet />
+        {!ready ? (
+          <p className="mx-auto max-w-6xl px-4 py-16 text-center text-sm text-stone-500">
+            Restoring your sign-in…
+          </p>
+        ) : user ? (
+          <Outlet />
+        ) : (
+          <WebUserLoginModal />
+        )}
+        {error && user && (
+          <p role="alert" className="mx-auto mt-3 max-w-6xl px-4 text-sm text-amber-800">
+            {error}
+          </p>
+        )}
       </main>
       <Footer />
     </div>
@@ -14,6 +29,7 @@ export function RootLayout() {
 }
 
 function Header() {
+  const { user, busy, logout } = useWebUserAuth();
   return (
     <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/85 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
@@ -40,13 +56,25 @@ function Header() {
           >
             Contact
           </Link>
-          {/* Users are mocked: one demo fan, no sign-in. */}
-          <span className="ml-2 flex items-center gap-2 rounded-full border border-stone-200 py-1 pr-3 pl-1 text-stone-600">
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-stone-800 text-xs text-white">
-              D
+          <a
+            href="/admin/"
+            className="rounded-lg px-3 py-2 text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+          >
+            Admin
+          </a>
+          {user && (
+            <span className="ml-2 flex items-center gap-2 rounded-full border border-stone-200 py-1 pr-3 pl-3 text-stone-600">
+              <span>{user.name}</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void logout()}
+                className="cursor-pointer font-medium text-rose-700 hover:text-rose-900 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busy ? "…" : "Log out"}
+              </button>
             </span>
-            Demo fan
-          </span>
+          )}
         </nav>
       </div>
     </header>

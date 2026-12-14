@@ -1,17 +1,16 @@
 import { Centrifuge, State, type PublicationContext, type TransportEndpoint } from "centrifuge";
 import { useEffect, useState } from "react";
+import { seatChangeSchema, type SeatChangeMessage } from "@dhoomdhaam/types";
 import { trpcClient } from "./trpc";
 
-export type RealtimeMessage = { text: string; sentAt: string; offset?: number };
-
-/**
- * Centrifugo is reached on the app's own origin under /notification: the nginx
- * service (compose) and the Vite dev server proxy it to Centrifugo.
- */
+/** Local development connects directly to Centrifugo; production uses nginx. */
 const NOTIFICATION_PATH = "/notification";
 
-/** WebSocket first, then HTTP-streaming and SSE as fallbacks. */
 function transports(): TransportEndpoint[] {
+  if (import.meta.env.DEV) {
+    return [{ transport: "websocket", endpoint: "ws://localhost:8000/connection/websocket" }];
+  }
+
   const { protocol, host } = window.location;
   const wsProtocol = protocol === "https:" ? "wss:" : "ws:";
   const base = `${host}${NOTIFICATION_PATH}/connection`;
@@ -26,10 +25,10 @@ function transports(): TransportEndpoint[] {
  * Connects to Centrifugo with a token from the api-gateway, subscribes to the
  * channel the api-gateway names, and collects every publication on it.
  */
-export function useRealtimeChannel() {
+export function useRealtimeChannel(eventId: string) {
   const [state, setState] = useState<State>(State.Disconnected);
   const [channel, setChannel] = useState<string | null>(null);
-  const [messages, setMessages] = useState<RealtimeMessage[]>([]);
+  const [latestChange, setLatestChange] = useState<SeatChangeMessage>();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,23 +37,28 @@ export function useRealtimeChannel() {
 
     (async () => {
       try {
-        const { token, channel } = await trpcClient.realtime.connectionToken.query();
+        const getConnectionToken = () => trpcClient.realtime.connectionToken.query({ eventId });
+        const { token, channel } = await getConnectionToken();
         if (cancelled) return;
         setChannel(channel);
 
         centrifuge = new Centrifuge(transports(), {
           token,
-          emulationEndpoint: `${NOTIFICATION_PATH}/emulation`,
+          ...(import.meta.env.DEV ? {} : { emulationEndpoint: `${NOTIFICATION_PATH}/emulation` }),
           // Called only when the token expires; the api-gateway signs a fresh one.
-          getToken: async () => (await trpcClient.realtime.connectionToken.query()).token,
+          getToken: async () => (await getConnectionToken()).token,
         });
         centrifuge.on("state", (ctx) => setState(ctx.newState));
         centrifuge.on("error", (ctx) => setError(ctx.error.message));
 
         const subscription = centrifuge.newSubscription(channel);
         subscription.on("publication", (ctx: PublicationContext) => {
-          const data = ctx.data as Omit<RealtimeMessage, "offset">;
-          setMessages((previous) => [...previous, { ...data, offset: ctx.offset }]);
+          const parsed = seatChangeSchema.safeParse(ctx.data);
+          if (!parsed.success) {
+            setError("Received an invalid seat update");
+            return;
+          }
+          if (!cancelled) setLatestChange({ ...parsed.data, offset: ctx.offset });
         });
         subscription.subscribe();
         centrifuge.connect();
@@ -67,7 +71,7 @@ export function useRealtimeChannel() {
       cancelled = true;
       centrifuge?.disconnect();
     };
-  }, []);
+  }, [eventId]);
 
-  return { state, channel, messages, error };
+  return { state, channel, latestChange, error };
 }

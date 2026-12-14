@@ -5,10 +5,10 @@ import {
   lazyRouteComponent,
   notFound,
 } from "@tanstack/react-router";
+import { TRPCClientError } from "@trpc/client";
 import { NotFoundPage, RootLayout } from "./components/layout";
-import { getEvent } from "./data/events";
-import { getSeatPlan } from "./data/seat-plan";
 import { HomePage } from "./pages/HomePage";
+import { trpcClient } from "./trpc";
 
 /** Search params of the home page; both are optional and kept in the URL so results can be shared. */
 export type EventsSearch = { q?: string; page?: number };
@@ -21,7 +21,7 @@ const rootRoute = createRootRoute({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  validateSearch: (search: Record<string, unknown>): EventsSearch => {
+  validateSearch: (search): EventsSearch => {
     // The router parses values as JSON, so a numeric query such as "2027" arrives as a number.
     const q = typeof search.q === "string" || typeof search.q === "number" ? String(search.q) : "";
     const page = Number(search.page);
@@ -30,17 +30,21 @@ const homeRoute = createRoute({
       page: Number.isInteger(page) && page > 1 ? page : undefined,
     };
   },
+  loaderDeps: ({ search }) => ({ q: search.q, page: search.page }),
+  loader: ({ deps }) => trpcClient.catalog.listEvents.query({ q: deps.q, page: deps.page ?? 1 }),
   component: HomePage,
 });
 
 const eventSeatsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/events/$eventId",
-  // Static data for now; later this loads the event and its seat plan from the api-gateway.
-  loader: ({ params }) => {
-    const event = getEvent(params.eventId);
-    if (!event) throw notFound();
-    return { event, plan: getSeatPlan(event) };
+  loader: async ({ params }) => {
+    try {
+      return await trpcClient.catalog.eventDetails.query({ eventId: params.eventId });
+    } catch (error) {
+      if (error instanceof TRPCClientError && error.data?.code === "NOT_FOUND") throw notFound();
+      throw error;
+    }
   },
   // Pages other than the home page load on demand, in their own chunks.
   component: lazyRouteComponent(() => import("./pages/EventSeatsPage"), "EventSeatsPage"),

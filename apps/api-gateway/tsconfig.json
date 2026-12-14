@@ -1,5 +1,5 @@
 {
-  "extends": "@avodah-inc/tsconfig/node.json",
+  "extends": "@dhoomdhaam/tsconfig/node.json",
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "Bundler",
