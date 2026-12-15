@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { catalogPrimary, createCatalogEvent, events, primary } from "../src/index.js";
 import { HomeRegion } from "@dhoomdhaam/types";
 import type { CreateEventInput } from "../src/event-write.types.js";
+import { runSeedOnce } from "./run-once.js";
 
 const demoEvents: { slug: string; input: CreateEventInput }[] = [
   {
@@ -84,28 +85,34 @@ const demoEvents: { slug: string; input: CreateEventInput }[] = [
   },
 ];
 
+/**
+ * Inserts the demo events whose slug is not in the shard yet. The slug check keeps a
+ * retry after a failed run, and databases seeded before the seed ledger existed,
+ * from getting duplicate events.
+ */
 async function seedDemoEvents(): Promise<void> {
-  try {
-    for (const demoEvent of demoEvents) {
-      const [existing] = await primary
-        .select({ id: events.id })
-        .from(events)
-        .where(eq(events.slug, demoEvent.slug))
-        .limit(1);
-      if (existing) {
-        console.info(`Skipping existing demo event: ${demoEvent.slug}`);
-        continue;
-      }
-
-      const created = await createCatalogEvent(demoEvent.input, demoEvent.slug);
-      console.info(`Seeded demo event: ${created.title} (${created.slug})`);
+  for (const demoEvent of demoEvents) {
+    const [existing] = await primary
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.slug, demoEvent.slug))
+      .limit(1);
+    if (existing) {
+      console.info(`Skipping existing demo event: ${demoEvent.slug}`);
+      continue;
     }
-  } finally {
-    await Promise.all([catalogPrimary.$client.end(), primary.$client.end()]);
+
+    const created = await createCatalogEvent(demoEvent.input, demoEvent.slug);
+    console.info(`Seeded demo event: ${created.title} (${created.slug})`);
   }
 }
 
-void seedDemoEvents().catch((error) => {
+try {
+  // Bump the name only to seed a changed demo set into databases that already have one.
+  await runSeedOnce("0001_demo_events", seedDemoEvents);
+} catch (error) {
   console.error("Failed to seed demo events", error);
   process.exitCode = 1;
-});
+} finally {
+  await Promise.all([catalogPrimary.$client.end(), primary.$client.end()]);
+}

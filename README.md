@@ -550,14 +550,6 @@ flowchart LR
 
 ---
 
-## 11. Local Development
-
-Run the full stack locally (React app, `api-gateway`, Postgres, Redis, Centrifugo, local SQS, PSP simulator) with Docker Compose:
-
-```bash
-cp .env.example .env
-docker compose up --build
-```
 
 Migrations and seed data load automatically on startup.
 ## 11. Local Development
@@ -600,18 +592,24 @@ The web app asks for a name and stores a JWT in the browser so bookings can be r
 Stop the infrastructure with `docker compose -f docker-compose-dev.yml down`.
 
 ### Full stack in Docker
-
-Start the containerized web and admin apps, API gateway, PostgreSQL primary and replica, Redis, Centrifugo, and hold-expiry worker:
+Run the full stack locally (React app, `api-gateway`, Postgres, Redis, Centrifugo, local SQS, PSP simulator) with Docker Compose:
 
 ```bash
+cp .env.example .env
 docker compose up --build
 ```
 
-The `migrate` service applies the database migrations before the API gateway starts. Demo events are **not** seeded automatically; after the stack is ready, run this from another terminal:
 
-```bash
-pnpm db:seed
-```
+The `migrate` service applies the database migrations and then seeds the demo events before the API gateway starts. Each seed runs once per database: it is recorded when it succeeds and skipped on every later start, even if its events were deleted since. To seed again, reset the data folders under `./data/`. Browse the app at http://localhost; the API gateway is on http://localhost:4000 and Centrifugo's admin UI is on http://localhost:8000.
 
-The seed command skips events that already exist and is safe to rerun. Browse the app at http://localhost; the API gateway is on http://localhost:4000 and Centrifugo's admin UI is on http://localhost:8000.
+### Admin panel
+
+The admin panel is at http://localhost/admin/ in the full stack, and on port `ADMIN_PORT` (5000 in `.env.example`) when run with `pnpm dev`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from the root `.env`. The defaults are:
+
+| Setup | Username | Password |
+| --- | --- | --- |
+| `.env` copied from `.env.example` (both setups above) | `admin` | `replace-with-a-long-static-password` |
+| Full stack in Docker with no `.env` | `admin` | `dhoomdhaam-local-admin-password` |
+
+The password must be at least 12 characters
 

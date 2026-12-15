@@ -14,4 +14,5 @@ COPY --from=pruner /app/out/full/ .
 FROM base AS runner
 ENV NODE_ENV=production
 COPY --from=builder /app .
-CMD ["pnpm", "--filter", "@dhoomdhaam/db", "migrate"]
+# Applies migrations, then the seeds; each seed runs once per database (see seed/run-once.ts).
+CMD ["sh", "-c", "pnpm --filter @dhoomdhaam/db migrate && pnpm --filter @dhoomdhaam/db seed"]

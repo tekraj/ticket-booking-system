@@ -20,7 +20,7 @@ pnpm build               # build everything (turbo; dependencies first)
 pnpm check-types         # tsc --noEmit in every package
 pnpm format              # prettier --write . (format:check to verify)
 pnpm db:migrate          # apply Drizzle migrations: the catalog database, then the shard
-pnpm db:seed             # idempotently insert the demo events
+pnpm db:seed             # insert the demo events; runs once per database (recorded in drizzle.__dhoomdhaam_seeds)
 pnpm --filter @dhoomdhaam/db generate   # generate migrations for both databases after editing packages/db/src/schema/
 pnpm --filter <package> <script>  # run one package's script (@dhoomdhaam/web, @dhoomdhaam/api-gateway, @dhoomdhaam/db)
 ```
@@ -38,7 +38,7 @@ pnpm db:migrate && pnpm dev  # web on :5173 (Vite), api-gateway on :4000
 
 In compose, `nginx` is the only entry point for the browser. The `web` service only builds: its image copies the Vite build into the `web-dist` volume and exits, and nginx serves that volume. nginx also reverse-proxies `/trpc/` to the api-gateway and `/notification/*` to Centrifugo (WebSocket upgrade included). The api-gateway has no WebSocket code: it only signs connection tokens and publishes. Hold expiry events are scheduled through the generic event-manager API; `worker-service` consumes them, releases expired holds in Redis, and publishes seat availability to the Centrifugo stream.
 
-Postgres primary is on :5432 and its streaming replica on :5433 (the replica is cloned with `pg_basebackup` on first start). Both run `postgres:18.6`, the engine of production's Aurora PostgreSQL 18.6.2; keep the image's minor version at or below Aurora's. Their data is bind-mounted under `./data/` and lives in `18/docker` inside each folder (the image's PostgreSQL 18 layout); delete those folders to reset. Centrifugo's admin UI is only at http://localhost:8000 (password in docker-compose.yml); nginx does not proxy Centrifugo's admin, API or metrics. The `migrate` compose service applies migrations before the api-gateway starts. Compose doesn't recreate a container when only a mounted config file changes, so run `docker compose restart centrifugo` (or `nginx`) after editing their config.
+Postgres primary is on :5432 and its streaming replica on :5433 (the replica is cloned with `pg_basebackup` on first start). Both run `postgres:18.6`, the engine of production's Aurora PostgreSQL 18.6.2; keep the image's minor version at or below Aurora's. Their data is bind-mounted under `./data/` and lives in `18/docker` inside each folder (the image's PostgreSQL 18 layout); delete those folders to reset. Centrifugo's admin UI is only at http://localhost:8000 (password in docker-compose.yml); nginx does not proxy Centrifugo's admin, API or metrics. The `migrate` compose service applies migrations, then the seeds, before the api-gateway starts. Compose doesn't recreate a container when only a mounted config file changes, so run `docker compose restart centrifugo` (or `nginx`) after editing their config.
 
 ## Code architecture
 
