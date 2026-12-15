@@ -1,5 +1,6 @@
 import { db, greetings } from "@dhoomdhaam/db";
 
+/** Health/demo write mutation persisted on the regional shard writer. */
 export async function createGreeting(name: string) {
   const [greeting] = await db
     .insert(greetings)

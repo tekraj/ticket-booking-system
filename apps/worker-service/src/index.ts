@@ -1,6 +1,7 @@
 import {
   CacheService,
   expiryKey,
+  fanActiveHoldKey,
   holdExpiryEventSchema,
   holdKey,
   holdSchema,
@@ -62,6 +63,7 @@ const worker = consumeScheduledEvents(async (event) => {
   const changedTicketIds = await holdCache.finalizeReservation({
     recordKey: holdKey(hold.eventId, hold.id),
     expiryKey: expiryKey(hold.eventId),
+    ...(hold.userId ? { activeHoldKey: fanActiveHoldKey(hold.eventId, hold.userId) } : {}),
     resourceKeys: hold.ticketIds.map((ticketId) => ticketHoldKey(hold.eventId, ticketId)),
     resourceIds: hold.ticketIds,
     reservationId: hold.id,

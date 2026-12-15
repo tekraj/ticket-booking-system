@@ -1,93 +1,119 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { HoldStatus, SeatStatus } from "@dhoomdhaam/types";
+import { SelectionSummary } from "@web/components/booking/SelectionSummary";
 import { SeatMap } from "@web/components/seat-map/SeatMap";
-import { SelectionSummary } from "@web/components/seat-map/SelectionSummary";
+import { useCountdownNow } from "@web/hooks/useCountdownNow";
+import { useEventBooking } from "@web/hooks/useEventBooking";
 import { formatEventDateTime } from "@web/lib/format";
 import { useRealtimeChannel } from "@web/realtime";
-import { useOwnedTicketIds } from "@web/stores/selection-store";
-import { trpcClient } from "@web/trpc";
-import type { SeatPlan } from "@web/types/events";
+import { useTRPC } from "@web/trpc";
+import type { HeldSeatInfo, SeatChangeMessage } from "@web/types/booking";
+import { UnavailableSeatsDialog } from "@web/components/booking/UnavailableSeatsDialog";
+import type { EventDetails, SeatPlan } from "@web/types/events";
 
 const route = getRouteApi("/events/$eventId");
 type LiveStatus = { status: SeatStatus; expiresAtMs?: number };
 
 export function EventSeatsPage() {
-  const { event, plan: initialPlan } = route.useLoaderData();
-  const { latestChange, error: realtimeError } = useRealtimeChannel(event.id);
+  const { event, plan } = route.useLoaderData();
+  // Keying by `event.id` resets local live statuses cleanly when navigating between events.
+  return <EventSeatsView key={event.id} event={event} initialPlan={plan} />;
+}
+
+function EventSeatsView({
+  event,
+  initialPlan,
+}: {
+  event: EventDetails["event"];
+  initialPlan: SeatPlan;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const [liveStatuses, setLiveStatuses] = useState<Record<string, LiveStatus>>({});
-  const [now, setNow] = useState(Date.now());
-  const [bookedTicketIds, setBookedTicketIds] = useState<string[]>([]);
-  const [bookedTicketsError, setBookedTicketsError] = useState<string>();
 
-  useEffect(() => {
-    setLiveStatuses({});
-  }, [event.id]);
+  const myTicketsQuery = useQuery(trpc.booking.myTickets.queryOptions({ eventId: event.id }));
+  const bookedTicketIds = myTicketsQuery.data ?? [];
 
-  useEffect(() => {
-    let active = true;
-    setBookedTicketIds([]);
-    setBookedTicketsError(undefined);
-    void trpcClient.booking.myTickets
-      .query({ eventId: event.id })
-      .then((ticketIds) => {
-        if (active) setBookedTicketIds(ticketIds);
-      })
-      .catch((cause: unknown) => {
-        if (active) {
-          setBookedTicketsError(
-            cause instanceof Error ? cause.message : "Could not load your booked tickets.",
-          );
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [event.id]);
-
-  useEffect(() => {
-    if (!latestChange || latestChange.eventId !== event.id) return;
+  function handleSeatChange(change: SeatChangeMessage): void {
+    if (change.eventId !== event.id) return;
     setLiveStatuses((current) => {
       const next = { ...current };
-      for (const ticketId of latestChange.ticketIds) {
+      for (const ticketId of change.ticketIds) {
         next[ticketId] = {
           status:
-            latestChange.status === HoldStatus.Held
+            change.status === HoldStatus.Held
               ? SeatStatus.Held
-              : latestChange.status === HoldStatus.Sold
+              : change.status === HoldStatus.Sold
                 ? SeatStatus.Sold
                 : SeatStatus.Available,
-          ...(latestChange.expiresAtMs === undefined
-            ? {}
-            : { expiresAtMs: latestChange.expiresAtMs }),
+          ...(change.expiresAtMs === undefined ? {} : { expiresAtMs: change.expiresAtMs }),
         };
       }
       return next;
     });
-  }, [event.id, latestChange]);
+  }
 
-  useEffect(() => {
-    const hasTimedHolds =
-      Object.values(initialPlan.expiresAtByTicketId).some((expiresAt) => expiresAt > now) ||
-      Object.values(liveStatuses).some(
-        (status) =>
-          status.status === SeatStatus.Held &&
-          status.expiresAtMs !== undefined &&
-          status.expiresAtMs > now,
-      );
-    if (!hasTimedHolds) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [initialPlan.expiresAtByTicketId, liveStatuses, now]);
+  const { error: realtimeError } = useRealtimeChannel(event.id, handleSeatChange);
+
+  const hasTimedHolds =
+    Object.keys(initialPlan.expiresAtByTicketId).length > 0 ||
+    Object.values(liveStatuses).some(
+      (status) => status.status === SeatStatus.Held && status.expiresAtMs !== undefined,
+    );
+  const now = useCountdownNow(hasTimedHolds);
 
   const plan = useMemo(
     () => applyLiveStatuses(initialPlan, liveStatuses, now),
     [initialPlan, liveStatuses, now],
   );
-  const ownedTicketIds = useOwnedTicketIds(event.id);
+
+  function handlePurchased(ticketIds: string[]): void {
+    queryClient.setQueryData(trpc.booking.myTickets.queryKey({ eventId: event.id }), (prev) => [
+      ...new Set([...(prev ?? []), ...ticketIds]),
+    ]);
+  }
+
+  function handleSeatsHeldByOthers(heldSeats: HeldSeatInfo[]): void {
+    setLiveStatuses((current) => {
+      const next = { ...current };
+      for (const { ticketId, expiresAtMs } of heldSeats) {
+        next[ticketId] = { status: SeatStatus.Held, expiresAtMs };
+      }
+      return next;
+    });
+  }
+
+  const booking = useEventBooking({
+    eventId: event.id,
+    plan,
+    bookedTicketCount: bookedTicketIds.length,
+    onPurchased: handlePurchased,
+    onSeatsHeldByOthers: handleSeatsHeldByOthers,
+  });
+
   const soldOut = plan.available.vip + plan.available.front + plan.available.ga === 0;
-  const addBookedTickets = (ticketIds: string[]) =>
-    setBookedTicketIds((current) => [...new Set([...current, ...ticketIds])]);
+  const pendingSeatConfirmation = booking.pendingSeatConfirmation;
+  const unavailableSeatIds = new Set(
+    pendingSeatConfirmation?.heldSeats.map((heldSeat) => heldSeat.ticketId) ?? [],
+  );
+  const availableSeatIds =
+    pendingSeatConfirmation?.seatIds.filter((ticketId) => !unavailableSeatIds.has(ticketId)) ?? [];
+  const availableTicketLabels = [
+    ...availableSeatIds.map((ticketId) => {
+      const seat = plan.seatsById[ticketId];
+      return seat ? `${seat.row}${seat.number}` : "Selected seat";
+    }),
+    ...(pendingSeatConfirmation?.gaQuantity
+      ? [
+          `${pendingSeatConfirmation.gaQuantity} General Admission ticket${
+            pendingSeatConfirmation.gaQuantity === 1 ? "" : "s"
+          }`,
+        ]
+      : []),
+  ];
+  const remainingTicketCount = availableSeatIds.length + (pendingSeatConfirmation?.gaQuantity ?? 0);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -111,9 +137,9 @@ export function EventSeatsPage() {
         </p>
       )}
 
-      {bookedTicketsError && (
+      {myTicketsQuery.error && (
         <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Could not load your booked tickets: {bookedTicketsError}
+          Could not load your booked tickets: {myTicketsQuery.error.message}
         </p>
       )}
 
@@ -126,18 +152,43 @@ export function EventSeatsPage() {
 
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <SeatMap
-          eventId={event.id}
           plan={plan}
-          ownedTicketIds={ownedTicketIds}
+          selectedSeatIds={booking.heldSeatIds}
+          gaQuantity={booking.gaQuantity}
+          ownedTicketIds={booking.ownedTicketIds}
           bookedTicketIds={bookedTicketIds}
+          remainingQuota={booking.remainingQuota}
+          busy={booking.busy}
+          onToggleSeat={(seatId) => void booking.handleToggleSeat(seatId)}
+          onChangeGaQuantity={(quantity) => void booking.handleChangeGaQuantity(quantity)}
         />
         <SelectionSummary
-          eventId={event.id}
           plan={plan}
+          activeHold={booking.activeHold}
+          isHoldExpired={booking.isHoldExpired}
+          now={booking.now}
+          selectedSeatIds={booking.heldSeatIds}
+          gaQuantity={booking.gaQuantity}
+          ownedTicketIds={booking.ownedTicketIds}
           bookedTicketCount={bookedTicketIds.length}
-          onPurchased={addBookedTickets}
+          busy={booking.busy}
+          notice={booking.notice}
+          checkoutResult={booking.checkoutResult}
+          onClearSelection={booking.handleClearSelection}
+          onSubmitCheckout={booking.handleCheckout}
         />
       </div>
+      {pendingSeatConfirmation && (
+        <UnavailableSeatsDialog
+          heldSeats={pendingSeatConfirmation.heldSeats}
+          seatsById={plan.seatsById}
+          availableTicketLabels={availableTicketLabels}
+          remainingTicketCount={remainingTicketCount}
+          busy={booking.busy}
+          onContinue={booking.handleContinueWithAvailableSeats}
+          onCancel={booking.handleCancelSeatConfirmation}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CheckoutOutcome, MAX_TICKETS_PER_EVENT } from "../constants";
 
-export const syncHoldInputSchema = z
+export const updateSeatHoldInputSchema = z
   .object({
     eventId: z.string().uuid(),
     seatIds: z.array(z.string().uuid()).max(MAX_TICKETS_PER_EVENT),
@@ -13,6 +13,12 @@ export const syncHoldInputSchema = z
     if (new Set(input.seatIds).size !== input.seatIds.length) {
       context.addIssue({ code: "custom", message: "Duplicate seat selection", path: ["seatIds"] });
     }
+    if (input.seatIds.length + input.gaQuantity < 1) {
+      context.addIssue({
+        code: "custom",
+        message: "Select at least one ticket or release the hold",
+      });
+    }
     if (input.seatIds.length + input.gaQuantity > MAX_TICKETS_PER_EVENT) {
       context.addIssue({
         code: "custom",
@@ -21,9 +27,9 @@ export const syncHoldInputSchema = z
     }
   });
 
-export type SyncHoldInput = z.infer<typeof syncHoldInputSchema>;
+export type UpdateSeatHoldInput = z.infer<typeof updateSeatHoldInputSchema>;
 
-export const reserveInputSchema = z
+export const reserveSeatsInputSchema = z
   .object({
     eventId: z.string().uuid(),
     seatIds: z.array(z.string().uuid()).max(MAX_TICKETS_PER_EVENT),
@@ -45,19 +51,20 @@ export const reserveInputSchema = z
     }
   });
 
-export type ReserveInput = z.infer<typeof reserveInputSchema>;
+export type ReserveSeatsInput = z.infer<typeof reserveSeatsInputSchema>;
 
 export const checkoutInputSchema = z.object({
   eventId: z.string().uuid(),
   holdId: z.string().uuid(),
   outcome: z.enum(CheckoutOutcome),
+  idempotencyKey: z.string().uuid().optional(),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutInputSchema>;
 
-export const releaseInputSchema = z.object({
+export const releaseHoldInputSchema = z.object({
   eventId: z.string().uuid(),
   holdId: z.string().uuid(),
 });
 
-export type ReleaseInput = z.infer<typeof releaseInputSchema>;
+export type ReleaseHoldInput = z.infer<typeof releaseHoldInputSchema>;

@@ -11,7 +11,7 @@ export enum HoldStatus {
   Available = "available",
 }
 
-export enum HoldSyncStatus {
+export enum HoldUpdateStatus {
   Updated = "updated",
   Conflict = "conflict",
 }

@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
-import { catalogPrimary, users, type NewUser } from "@dhoomdhaam/db";
+import { catalogDB, catalogPrimary, users, type NewUser } from "@dhoomdhaam/db";
 import { z } from "zod";
 import { UserRole } from "@dhoomdhaam/types";
 import { env } from "@api-gateway/env.js";
@@ -71,13 +71,10 @@ function parseWebUserToken(authorization: string | undefined): WebUserClaims | n
   }
 
   try {
-    const parsedHeader: unknown = JSON.parse(Buffer.from(header, "base64url").toString("utf8"));
-    if (
-      typeof parsedHeader !== "object" ||
-      parsedHeader === null ||
-      !("alg" in parsedHeader) ||
-      parsedHeader.alg !== "HS256"
-    ) {
+    const parsedHeader = JSON.parse(Buffer.from(header, "base64url").toString("utf8")) as {
+      alg?: string;
+    } | null;
+    if (typeof parsedHeader !== "object" || parsedHeader === null || parsedHeader.alg !== "HS256") {
       return null;
     }
 
@@ -99,11 +96,18 @@ function parseWebUserToken(authorization: string | undefined): WebUserClaims | n
   }
 }
 
+/**
+ * ============================================================================
+ * IDENTITY VERIFICATION FLOW
+ * ============================================================================
+ * Verifies the fan's signed session token and checks `tokensValidAfter` on the
+ * regional Identity/Catalog read replica (`catalogDB`) so sign-ins scale locally.
+ */
 export async function getWebUser(authorization: string | undefined): Promise<WebUser | null> {
   const claims = parseWebUserToken(authorization);
   if (!claims) return null;
 
-  const [user] = await catalogPrimary
+  const [user] = await catalogDB
     .select({
       id: users.id,
       role: users.role,
@@ -119,6 +123,10 @@ export async function getWebUser(authorization: string | undefined): Promise<Web
   return { id: claims.sub, name: claims.name, email: claims.email, role: claims.role };
 }
 
+/**
+ * Prototype name-based sign-in backed by the dedicated Catalog/Identity primary (`catalogPrimary`)
+ * so auth spikes stay isolated from regional ticket write shards.
+ */
 export async function loginWebUser(name: string) {
   const normalizedName = name.trim().replace(/\s+/g, " ");
   const email = `${toUsername(normalizedName)}@dhoomdhaam.com`;
@@ -185,6 +193,7 @@ export async function loginWebUser(name: string) {
   return { user: webUser, token: signWebUserToken(webUser, user.tokensValidAfter) };
 }
 
+/** Revokes previously issued session tokens by advancing `tokensValidAfter`. */
 export async function logoutWebUser(userId: string): Promise<void> {
   await catalogPrimary
     .update(users)

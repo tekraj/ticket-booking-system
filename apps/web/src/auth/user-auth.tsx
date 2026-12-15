@@ -1,12 +1,5 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
-import { releaseInputSchema } from "@dhoomdhaam/types";
+import { createContext, use, useEffect, useState, type ReactNode } from "react";
+import { releaseHoldInputSchema } from "@dhoomdhaam/types";
 import type { WebUser } from "@web/types/users";
 import { clearWebUserToken, getWebUserToken, setWebUserToken } from "@web/auth/token";
 import { useSelectionStore } from "@web/stores/selection-store";
@@ -29,30 +22,27 @@ function updateSelectionOwner(userId: string): void {
   useSelectionStore.getState().setOwnerUserId(userId);
 }
 
-function isUnauthorized(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("data" in error)) return false;
+function isUnauthorized(error: Error | object | null | undefined): boolean {
+  if (!error || typeof error !== "object" || !("data" in error)) return false;
   const data = error.data;
   return (
     typeof data === "object" && data !== null && "code" in data && data.code === "UNAUTHORIZED"
   );
 }
 
-function errorMessage(error: unknown): string {
+function errorMessage(error: Error | object | null | undefined): string {
   return error instanceof Error ? error.message : "The request failed. Please try again.";
 }
 
 export function WebUserProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<WebUser | null>(null);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => !getWebUserToken());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const token = getWebUserToken();
-    if (!token) {
-      setReady(true);
-      return;
-    }
+    if (!token) return;
 
     let active = true;
     void trpcClient.webUser.me
@@ -62,13 +52,17 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
         updateSelectionOwner(currentUser.id);
         setUser(currentUser);
       })
-      .catch((cause: unknown) => {
+      .catch((cause) => {
         if (!active) return;
-        if (isUnauthorized(cause)) {
+        const errObj =
+          cause instanceof Error || (typeof cause === "object" && cause !== null)
+            ? cause
+            : undefined;
+        if (isUnauthorized(errObj)) {
           clearWebUserToken();
           useSelectionStore.getState().clearAll();
         } else {
-          setError(`Could not restore your sign-in: ${errorMessage(cause)}`);
+          setError(`Could not restore your sign-in: ${errorMessage(errObj)}`);
         }
       })
       .finally(() => {
@@ -89,7 +83,7 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
       updateSelectionOwner(result.user.id);
       setUser(result.user);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(errorMessage(cause instanceof Error ? cause : undefined));
     } finally {
       setBusy(false);
     }
@@ -103,7 +97,9 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
     );
     const releaseResults = await Promise.allSettled(
       activeHolds.map(async ({ eventId, holdId }) =>
-        trpcClient.booking.release.mutate(await releaseInputSchema.parseAsync({ eventId, holdId })),
+        trpcClient.booking.releaseHold.mutate(
+          await releaseHoldInputSchema.parseAsync({ eventId, holdId }),
+        ),
       ),
     );
 
@@ -116,78 +112,21 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
         setError("You are signed out, but some ticket holds may remain until they expire.");
       }
     } catch (cause) {
-      setError(`Could not sign out: ${errorMessage(cause)}`);
+      setError(`Could not sign out: ${errorMessage(cause instanceof Error ? cause : undefined)}`);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <UserAuthContext.Provider value={{ user, ready, busy, error, login, logout }}>
+    <UserAuthContext value={{ user, ready, busy, error, login, logout }}>
       {children}
-    </UserAuthContext.Provider>
+    </UserAuthContext>
   );
 }
 
 export function useWebUserAuth(): UserAuthContextValue {
-  const context = useContext(UserAuthContext);
+  const context = use(UserAuthContext);
   if (!context) throw new Error("useWebUserAuth must be used within WebUserProvider");
   return context;
-}
-
-export function WebUserLoginModal() {
-  const { busy, error, login } = useWebUserAuth();
-  const [name, setName] = useState("");
-
-  async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    await login(name);
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-stone-950/50 p-4">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="web-user-login-title"
-        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
-      >
-        <p className="text-sm font-medium text-rose-600">Welcome to Dhoomdhaam</p>
-        <h1 id="web-user-login-title" className="mt-1 text-2xl font-semibold">
-          What should we call you?
-        </h1>
-        <p className="mt-2 text-sm leading-relaxed text-stone-600">
-          We use your name to find your tickets when you return. This prototype does not verify
-          names, so anyone who enters the same name can access that account.
-        </p>
-        <form onSubmit={submit} className="mt-5 space-y-3">
-          <label className="block text-sm font-medium">
-            Your name
-            <input
-              autoFocus
-              required
-              autoComplete="name"
-              minLength={2}
-              maxLength={80}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-normal"
-            />
-          </label>
-          {error && (
-            <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full cursor-pointer rounded-xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:bg-stone-300"
-          >
-            {busy ? "Signing in…" : "Continue"}
-          </button>
-        </form>
-      </section>
-    </div>
-  );
 }

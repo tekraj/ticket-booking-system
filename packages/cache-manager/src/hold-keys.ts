@@ -21,3 +21,18 @@ export function expiryKey(eventId: string): string {
 export function ticketHoldKey(eventId: string, ticketId: string): string {
   return `${eventKey(eventId)}:ticket:${ticketId}`;
 }
+
+/** Tracks the single active hold a fan may own for an event (Layer 6 double-booking guard). */
+export function fanActiveHoldKey(eventId: string, userId: string): string {
+  return `${eventKey(eventId)}:fan-hold:${userId}`;
+}
+
+/** Short-lived lock enforcing one in-flight booking action per fan per event (Layer 5). */
+export function fanActionLockKey(eventId: string, userId: string): string {
+  return `${eventKey(eventId)}:fan-lock:${userId}`;
+}
+
+/** Per-fan, per-event sliding/fixed window rate-limit counter (Layer 3). */
+export function bookingRateLimitKey(eventId: string, userId: string): string {
+  return `${eventKey(eventId)}:rate-limit:${userId}`;
+}

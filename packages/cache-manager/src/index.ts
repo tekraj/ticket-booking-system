@@ -14,6 +14,7 @@ export type CacheScriptResult = string | number | null | Buffer | CacheScriptRes
 export type CacheProvider = {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, expiresOn?: number): Promise<void>;
+  setIfAbsent(key: string, value: string, ttlMs: number): Promise<boolean>;
   delete(key: string): Promise<number>;
   getMany(keys: string[]): Promise<(string | null)[]>;
   executeScript(script: string, keys: string[], args: string[]): Promise<CacheScriptResult>;
@@ -29,6 +30,7 @@ export type ResourceReservationInput = {
   recordKey: string;
   expiryKey: string;
   idempotencyKey: string;
+  activeHoldKey: string;
   resourceKeys: string[];
   reservationId: string;
   recordValue: string;
@@ -39,6 +41,7 @@ export type ResourceReservationInput = {
 
 export type ResourceReservationResult =
   | { status: typeof ResourceReservationStatus.Conflict }
+  | { status: typeof ResourceReservationStatus.ActiveHoldExists; reservationId: string }
   | {
       status: typeof ResourceReservationStatus.Reserved | typeof ResourceReservationStatus.Existing;
       reservationId: string;
@@ -48,6 +51,7 @@ export type ResourceSynchronizationInput = {
   recordKey: string;
   expiryKey: string;
   revisionKey: string;
+  activeHoldKey: string;
   resourceKeyPrefix: string;
   resourceKeys: string[];
   resourceIds: string[];
@@ -68,6 +72,7 @@ export type ResourceSynchronizationResult = {
 export type FinalizeReservationInput = {
   recordKey: string;
   expiryKey: string;
+  activeHoldKey?: string;
   resourceKeys: string[];
   resourceIds: string[];
   reservationId: string;
@@ -76,20 +81,40 @@ export type FinalizeReservationInput = {
   recordRetentionMs: number;
 };
 
+const releaseLockScript = `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("DEL", KEYS[1])
+end
+return 0
+`;
+
+const incrementWindowScript = `
+local current = redis.call("INCR", KEYS[1])
+if current == 1 then
+  redis.call("PEXPIRE", KEYS[1], tonumber(ARGV[1]))
+end
+return current
+`;
+
 const resourceReservationScript = `
 local existing = redis.call("GET", KEYS[3])
 if existing then
   return {2, existing}
 end
-for i = 4, #KEYS do
+local activeHold = redis.call("GET", KEYS[4])
+if activeHold and activeHold ~= ARGV[2] then
+  return {3, activeHold}
+end
+for i = 5, #KEYS do
   if redis.call("EXISTS", KEYS[i]) == 1 then
     return {0, ""}
   end
 end
 redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[4])
 redis.call("SET", KEYS[3], ARGV[2], "PX", ARGV[4])
+redis.call("SET", KEYS[4], ARGV[2], "PX", ARGV[5])
 redis.call("ZADD", KEYS[2], ARGV[3], ARGV[2])
-for i = 4, #KEYS do
+for i = 5, #KEYS do
   redis.call("SET", KEYS[i], ARGV[2], "PX", ARGV[5])
 end
 return {1, ARGV[2]}
@@ -105,8 +130,8 @@ if existingRecord.id ~= ARGV[1] or existingRecord.status ~= "${HoldStatus.Held}"
   return {}
 end
 local changed = {}
-for i = 3, #KEYS do
-  local resourceId = ARGV[i + 2]
+for i = 4, #KEYS do
+  local resourceId = ARGV[i + 1]
   if ARGV[2] == "${HoldStatus.Sold}" then
     redis.call("SET", KEYS[i], "${TicketStatus.Sold}")
     table.insert(changed, resourceId)
@@ -119,6 +144,9 @@ for i = 3, #KEYS do
       table.insert(changed, resourceId)
     end
   end
+end
+if redis.call("GET", KEYS[3]) == ARGV[1] then
+  redis.call("DEL", KEYS[3])
 end
 redis.call("SET", KEYS[1], ARGV[3], "PX", ARGV[4])
 redis.call("ZREM", KEYS[2], ARGV[1])
@@ -146,13 +174,20 @@ if existing then
   if existingRecord.id ~= ARGV[2] or existingRecord.status ~= "${HoldStatus.Held}" then
     return {"${ResourceSynchronizationStatus.Conflict}", "[]", "[]"}
   end
+elseif #KEYS > 4 then
+  return {"${ResourceSynchronizationStatus.Conflict}", "[]", "[]"}
+end
+
+local activeHold = redis.call("GET", KEYS[4])
+if activeHold and activeHold ~= ARGV[2] then
+  return {"${ResourceSynchronizationStatus.Conflict}", "[]", "[]"}
 end
 
 local desiredIds = {}
 for i = 8, #ARGV do
   desiredIds[ARGV[i]] = true
 end
-for i = 4, #KEYS do
+for i = 5, #KEYS do
   local owner = redis.call("GET", KEYS[i])
   if owner and owner ~= ARGV[2] then
     return {"${ResourceSynchronizationStatus.Conflict}", "[]", "[]"}
@@ -174,8 +209,8 @@ if existing then
 end
 
 local added = {}
-for i = 4, #KEYS do
-  local resourceId = ARGV[i + 4]
+for i = 5, #KEYS do
+  local resourceId = ARGV[i + 3]
   if redis.call("GET", KEYS[i]) ~= ARGV[2] then
     redis.call("SET", KEYS[i], ARGV[2], "PX", ARGV[7])
     table.insert(added, resourceId)
@@ -184,13 +219,20 @@ end
 
 if ARGV[1] == "" then
   redis.call("ZREM", KEYS[2], ARGV[2])
+  if redis.call("GET", KEYS[4]) == ARGV[2] then
+    redis.call("DEL", KEYS[4])
+  end
   return {"${ResourceSynchronizationStatus.Updated}", encodeResourceIds(added), encodeResourceIds(removed)}
 end
 
 redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[5])
-if #KEYS > 3 then
+if #KEYS > 4 then
+  redis.call("SET", KEYS[4], ARGV[2], "PX", ARGV[7])
   redis.call("ZADD", KEYS[2], ARGV[3], ARGV[2])
 else
+  if redis.call("GET", KEYS[4]) == ARGV[2] then
+    redis.call("DEL", KEYS[4])
+  end
   redis.call("ZREM", KEYS[2], ARGV[2])
 end
 return {"${ResourceSynchronizationStatus.Updated}", encodeResourceIds(added), encodeResourceIds(removed)}
@@ -209,6 +251,13 @@ export class RedisCacheProvider implements CacheProvider {
       return;
     }
     await client.set(key, value, { EX: expiresOn });
+  }
+
+  async setIfAbsent(key: string, value: string, ttlMs: number): Promise<boolean> {
+    const client = await redisClient();
+    // returns false if key already exists (NX: true)
+    const result = await client.set(key, value, { NX: true, PX: ttlMs });
+    return result === "OK";
   }
 
   async delete(key: string): Promise<number> {
@@ -330,10 +379,36 @@ export class CacheService<T> {
     return fetchedData;
   }
 
+  async setIfAbsent(key: string, token: string, ttlMs: number): Promise<boolean> {
+    return this.provider.setIfAbsent(key, token, ttlMs);
+  }
+
+  async releaseLock(key: string, token: string): Promise<void> {
+    await this.provider.executeScript(releaseLockScript, [key], [token]);
+  }
+
+  async incrementRateLimit(key: string, windowMs: number): Promise<number> {
+    const count = await this.provider.executeScript(
+      incrementWindowScript,
+      [key],
+      [String(windowMs)],
+    );
+    if (typeof count !== "number") {
+      throw new Error("Redis returned an invalid rate-limit count");
+    }
+    return count;
+  }
+
   async reserveResources(input: ResourceReservationInput): Promise<ResourceReservationResult> {
     const result = await this.provider.executeScript(
       resourceReservationScript,
-      [input.recordKey, input.expiryKey, input.idempotencyKey, ...input.resourceKeys],
+      [
+        input.recordKey,
+        input.expiryKey,
+        input.idempotencyKey,
+        input.activeHoldKey,
+        ...input.resourceKeys,
+      ],
       [
         input.recordValue,
         input.reservationId,
@@ -345,12 +420,18 @@ export class CacheService<T> {
     if (
       !Array.isArray(result) ||
       typeof result[0] !== "number" ||
-      (result[0] !== 0 && result[0] !== 1 && result[0] !== 2) ||
+      (result[0] !== 0 && result[0] !== 1 && result[0] !== 2 && result[0] !== 3) ||
       typeof result[1] !== "string"
     ) {
       throw new Error("Redis returned an invalid resource reservation result");
     }
     if (result[0] === 0) return { status: ResourceReservationStatus.Conflict };
+    if (result[0] === 3) {
+      return {
+        status: ResourceReservationStatus.ActiveHoldExists,
+        reservationId: result[1],
+      };
+    }
     return {
       status:
         result[0] === 1 ? ResourceReservationStatus.Reserved : ResourceReservationStatus.Existing,
@@ -366,7 +447,13 @@ export class CacheService<T> {
     }
     const result = await this.provider.executeScript(
       resourceSynchronizationScript,
-      [input.recordKey, input.expiryKey, input.revisionKey, ...input.resourceKeys],
+      [
+        input.recordKey,
+        input.expiryKey,
+        input.revisionKey,
+        input.activeHoldKey,
+        ...input.resourceKeys,
+      ],
       [
         input.recordValue,
         input.reservationId,
@@ -416,9 +503,10 @@ export class CacheService<T> {
     if (input.resourceKeys.length !== input.resourceIds.length) {
       throw new Error("Resource keys and IDs must have the same length");
     }
+    const activeHoldKey = input.activeHoldKey ?? `${input.recordKey}:no-fan`;
     const result = await this.provider.executeScript(
       reservationFinalizationScript,
-      [input.recordKey, input.expiryKey, ...input.resourceKeys],
+      [input.recordKey, input.expiryKey, activeHoldKey, ...input.resourceKeys],
       [
         input.reservationId,
         input.status,

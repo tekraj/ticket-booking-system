@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "rootDir": "src",
     "outDir": "dist",
+    "declarationMap": true,
     "paths": {
       "@api-gateway/*": ["./src/*"]
     }

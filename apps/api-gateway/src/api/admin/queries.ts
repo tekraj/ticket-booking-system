@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { desc, isNull } from "drizzle-orm";
-import { primary, events } from "@dhoomdhaam/db";
+import { db, events } from "@dhoomdhaam/db";
 import { TicketStatus } from "@dhoomdhaam/types";
 import { env } from "@api-gateway/env.js";
 import type { AdminUser } from "@api-gateway/types/admin";
@@ -15,6 +15,7 @@ export function createAdminSignature(payload: string): string {
   return createHmac("sha256", env.ADMIN_PASSWORD).update(payload).digest("base64url");
 }
 
+/** Verifies the admin bearer token using constant-time HMAC signature validation. */
 export function getAdminUser(authorization: string | undefined): AdminUser | null {
   if (!authorization?.startsWith("Bearer ")) return null;
   const token = authorization.slice("Bearer ".length);
@@ -29,8 +30,16 @@ export function getAdminUser(authorization: string | undefined): AdminUser | nul
   return { username: env.ADMIN_USERNAME };
 }
 
+/**
+ * ============================================================================
+ * NEW EVENT / ADMIN CATALOG FLOW
+ * ============================================================================
+ * Lists catalog events and sold ticket counts for the admin panel. Reads from
+ * the Read DB (`db`) while event creation writes to the Catalog DB and
+ * generates tickets inside the event's assigned regional write shard (`us`/`eu`/`ap`).
+ */
 export async function listAdminEvents() {
-  const records = await primary.query.events.findMany({
+  const records = await db.query.events.findMany({
     where: isNull(events.deletedAt),
     orderBy: [desc(events.createdAt)],
     with: {

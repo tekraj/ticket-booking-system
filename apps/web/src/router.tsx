@@ -6,7 +6,8 @@ import {
   notFound,
 } from "@tanstack/react-router";
 import { TRPCClientError } from "@trpc/client";
-import { NotFoundPage, RootLayout } from "@web/components/layout";
+import { NotFoundPage } from "@web/components/layout/NotFoundPage";
+import { RootLayout } from "@web/components/layout/RootLayout";
 import { HomePage } from "@web/pages/HomePage";
 import { trpcClient } from "@web/trpc";
 

@@ -9,10 +9,21 @@ export type ReservationResult = {
   expiresAtMs: number;
 };
 
+export type HeldSeatInfo = {
+  ticketId: string;
+  expiresAtMs: number;
+};
+
+export type ReserveSeatsResult =
+  | { status: "reserved"; reservation: ReservationResult }
+  | { status: "confirmation_required"; heldSeats: HeldSeatInfo[] };
+
 export type CheckoutResult = {
   reference: string;
   status: PaymentStatus.Succeeded | PaymentStatus.Failed;
   amountCents: number;
+  attemptsRemaining: number;
+  seatsReleased: boolean;
 };
 
 export type SeatChangeMessage = {

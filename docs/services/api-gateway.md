@@ -41,7 +41,7 @@ Every request passes the same steps, in order:
 2. **Authenticate** the token.
 3. **Rate limit** in Redis.
 4. **Write-lease check** for Reserve and Pay: this region must hold the event's cell's write lease, renewed every few seconds from ARC; a region that can't renew it stops writing.
-5. **Handler**, with a deadline on every downstream call. Results reach the app as clear outcomes: held, just taken (a tRPC `CONFLICT`, HTTP 409, with alternatives), sold out, hold expired, or try again.
+5. **Handler**, with a deadline on every downstream call. Results reach the app as clear outcomes: held, some selected seats held by another fan (confirm whether to continue without them), the whole selection unavailable (a tRPC `CONFLICT`), just taken (a tRPC `CONFLICT`, HTTP 409, with alternatives), sold out, hold expired, or try again.
 
 ---
 
@@ -58,24 +58,28 @@ sequenceDiagram
   participant Q as SQS
   Note over UI,GW: one trip to the event's cell, through the nearest CloudFront edge
   UI->>GW: reserve A12 + 2 GA, idempotency key (button disabled)
-  GW->>RD: one script: idempotency, limits, hold every seat for 10 min,<br/>append "held" to the event's seat stream
+  GW->>RD: check requested seat holds
+  RD-->>GW: A12 held by another fan
+  GW-->>UI: A12 unavailable; confirm continuing without it
+  UI->>GW: confirm remaining available tickets
+  GW->>RD: one script: idempotency, limits, hold every remaining ticket for 10 min,<br/>append "held" to the event's seat stream
   RD-->>GW: held, with the hold id and expiry
   GW->>Q: timer message, delayed to the expiry
   GW-->>UI: seats held for 10 minutes
 ```
 
-**In the app.** "Reserve" is disabled from the first click until the answer arrives, and the action carries an idempotency key that is reused if the app retries. This stops most accidental double clicks before they leave the browser; the server steps below are the guarantee.
+**In the app.** "Reserve" is disabled from the first click until the answer arrives, and the action carries an idempotency key that is reused if the app retries. When Redis reports selected seats held by another fan, the app greys them out and asks whether to continue with the remaining seats. This stops most accidental double clicks before they leave the browser; the server steps below are the guarantee.
 
 **In the gateway:**
 
-1. **Check.** The regional Redis checks the rate limit, and during an on-sale the admission token is checked.
-2. **Hold.** One atomic Redis script in the event's cell, about 2 ms:
+1. **Check.** The regional Redis checks the rate limit and requested seat keys before database reads. If some selected seats are held by another fan while other requested tickets remain available, it returns the held seat IDs and expiries for confirmation. If the entire requested selection is held, the request returns a `CONFLICT` instead. During an on-sale, the admission token is also checked.
+2. **Hold.** After confirmation, one atomic Redis script in the event's cell, about 2 ms:
    - claims the idempotency key: a repeat gets "in progress" or the hold already taken;
    - refuses a second active hold by the fan for this event, and more than 8 tickets counting those the fan has already bought;
    - holds every chosen seat for **10 minutes**, all or nothing across tiers, naming the hold, only if the seat is neither held nor sold. For GA, it takes the requested number of free tickets from the tier's pool; the pool records each hold's expiry, so tickets of an expired hold count as free before they are returned;
    - records the hold (fan, tickets, tier prices, expiry) and adds it to the event's expiry index;
    - appends "held", with the expiry time and the event's next sequence number, to the event's seat stream, which Global Datastore copies to every region for the [websocket-service](websocket-service.md).
-3. **Conflict.** If any seat is already held or sold, the script holds nothing and the request ends at once: the fan gets "just taken" as a `CONFLICT` (HTTP 409) with the nearest free seats in the same tier, and the seat greys out on their screen if it had not already.
+3. **Race.** The precheck is not a lock. If another fan wins after the check, the atomic script holds nothing. Redis reports newly held seats for confirmation when other requested tickets remain; if nothing remains available, the request returns a `CONFLICT`. A sold seat or a conflict with no active hold returns "just taken" as a `CONFLICT` (HTTP 409) with the nearest free seats in the same tier.
 4. **Finish.** Queue the hold's timer message on SQS (delayed to the expiry; see [worker-service §3](worker-service.md#3-hold-expiry-freeing-seats-that-were-not-paid)), and return the hold to the app.
 
 A fan far from the event's cell pays one ocean crossing (≈ 300 ms) for a hold that no other region can contradict.

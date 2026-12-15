@@ -2,6 +2,8 @@
   "extends": "@dhoomdhaam/tsconfig/react.json",
   "compilerOptions": {
     "paths": {
+      "@dhoomdhaam/api-gateway/router": ["../api-gateway/src/router.ts"],
+      "@api-gateway/*": ["../api-gateway/src/*"],
       "@web/*": ["./src/*"]
     }
   },

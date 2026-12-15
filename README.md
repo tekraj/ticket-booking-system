@@ -317,7 +317,7 @@ At Pay, the database claims the hold. If payment is still in progress at expiry,
 |---|---|---|
 | **Browse** | Served from 1 s edge cache, else local hybrid read DB (single Reader Endpoint) and seat-cache Redis. WebSocket delivers initial snapshot + live deltas. | [websocket-service](docs/services/websocket-service.md) |
 | **Waiting room** | Activates per event on hot on-sales or high load. Issues signed queue tokens and throttles checkout admissions. | [api-gateway §7](docs/services/api-gateway.md#7-waiting-room) |
-| **Reserve** | Rate limit → atomic Redis script holds all seats for 10 min (~2 ms) and appends "held" to seat stream → enqueues 10-min SQS timer. No DB write. Conflicts return HTTP 409 with nearby seats. | [api-gateway §4](docs/services/api-gateway.md#4-reserve-flow) |
+| **Reserve** | Rate limit → Redis identifies selected seats already held by another fan; if some requested tickets remain available, the app asks whether to continue without the held seats, otherwise it returns a conflict → atomic Redis script holds the confirmed selection for 10 min and appends "held" to the seat stream → enqueues 10-min SQS timer. | [api-gateway §4](docs/services/api-gateway.md#4-reserve-flow) |
 | **Pay** | Checks idempotency & Redis hold → single Postgres transaction (via RDS Proxy) claims seats, creates `HELD` booking & `INITIATED` payment → calls PSP outside transaction → returns client secret. | [payment-service §3](docs/services/payment-service.md#3-pay-flow-started-synchronously-confirmed-asynchronously) |
 | **Confirm** | `api-gateway` verifies webhook signature, queues in SQS inbox → forwarded to cell → DB marks `SOLD`/`CONFIRMED` → 100 ms LSN poller confirms failover durability → Redis/MSK fan out "sold". App polls local seat-cache Redis every 1.5–3 s (fallback PSP query after 15 s). | [payment-service §3](docs/services/payment-service.md#3-pay-flow-started-synchronously-confirmed-asynchronously) |
 | **Payment fails** | Uses 1 of 3 attempts. The 3rd failure frees seats in the same transaction and publishes "freed". | [payment-service](docs/services/payment-service.md#attempts-and-freeing-seats) |
@@ -386,7 +386,7 @@ All contention is settled inside the event's single regional cell:
 | 3 | **Waiting room + rate limits** | Cell & regional Redis | Bots, floods, noisy-neighbor events |
 | 4 | **Idempotency key** | Cell Redis + Aurora | Retries creating duplicate holds or charges |
 | 5 | **One action at a time** | Cell Redis | Concurrent Reserves from the same fan |
-| 6 | **Atomic seat hold (10 min)** | Cell Redis | Two fans racing for one seat (loser gets HTTP 409 + alternatives) |
+| 6 | **Atomic seat hold (10 min)** | Cell Redis | Two fans racing for one seat; the winner holds it, and the other fan can continue without it |
 | 7 | **Conditional claim at Pay** | Aurora writer | Double-sells if a Redis failover drops a hold |
 | 8 | **DB unique constraints** | Aurora writer | Multiple owners per ticket, duplicate active bookings/payments |
 | 9 | **1-minute audit** | `worker-service` | Repairs Redis drift from DB; pauses event & pages on-call on DB mismatch |
@@ -405,10 +405,12 @@ sequenceDiagram
     RD-->>GW: held
     GW-->>A: held for 10 minutes
   and
-    B->>GW: reserve A12
-    GW->>RD: hold A12 for Bob
-    RD-->>GW: already held
-    GW-->>B: 409 just taken, nearest free seats offered
+    B->>GW: reserve A12 + A13
+    GW->>RD: check requested seat holds
+    RD-->>GW: A12 held by Alice; A13 available
+    GW-->>B: A12 unavailable; confirm continuing with A13
+    B->>GW: reserve A13
+    GW->>RD: atomically hold A13
   end
   A->>PAY: pay (through api-gateway)
   PAY->>DB: claim A12 only if still free
