@@ -1,17 +1,6 @@
-import { z } from "zod";
-export const EVENTS_PAGE_SIZE = 12;
-import type { SeatedTierId, TierId } from "./constants/events";
+import type { SeatStatus, TierId } from "@dhoomdhaam/types";
 
-export const listEventsInputSchema = z.object({
-  q: z.string().trim().max(120).optional(),
-  page: z.number().int().min(1).default(1),
-});
-export type ListEventsInput = z.infer<typeof listEventsInputSchema>;
-
-export const eventIdInputSchema = z.object({ eventId: z.string().uuid() });
-
-export const seatStatusSchema = z.enum(["available", "held", "sold", "blocked"]);
-export type SeatStatus = z.infer<typeof seatStatusSchema>;
+export type SeatedTierId = TierId.Vip | TierId.Front;
 
 export type EventSummary = {
   id: string;
@@ -30,13 +19,6 @@ export type EventSummary = {
   available: Record<TierId, number>;
   fromPrice?: number;
   soldOut: boolean;
-};
-
-export type EventsPage = {
-  items: EventSummary[];
-  total: number;
-  page: number;
-  pageCount: number;
 };
 
 export type Seat = {

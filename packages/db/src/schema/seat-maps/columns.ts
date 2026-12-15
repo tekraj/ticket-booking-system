@@ -1,6 +1,6 @@
 import { integer, smallint, text, uuid } from "drizzle-orm/pg-core";
-import { SEAT_MAP_STATUSES } from "../../constants/seat-maps";
-import { id, restrict, timestamps, timestamptz } from "../columns";
+import { SeatMapStatus } from "../../constants/seat-maps";
+import { enumValues, id, restrict, timestamps, timestamptz } from "../columns";
 import { venues } from "../venues/table";
 
 export const seatMapsColumns = {
@@ -11,7 +11,9 @@ export const seatMapsColumns = {
   name: text("name").notNull(),
   version: smallint("version").notNull().default(1),
   basedOnId: uuid("based_on_id"),
-  status: text("status", { enum: SEAT_MAP_STATUSES }).notNull().default(SEAT_MAP_STATUSES[0]),
+  status: text("status", { enum: enumValues(SeatMapStatus) })
+    .notNull()
+    .default(SeatMapStatus.Draft),
   width: integer("width").notNull(),
   height: integer("height").notNull(),
   backgroundImageKey: text("background_image_key"),

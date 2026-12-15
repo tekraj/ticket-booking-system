@@ -1,14 +1,15 @@
-import { CacheService, expiryKey, holdKey, ticketHoldKey } from "@dhoomdhaam/cache-manager";
+import {
+  CacheService,
+  expiryKey,
+  holdExpiryEventSchema,
+  holdKey,
+  holdSchema,
+  ticketHoldKey,
+  type Hold,
+} from "@dhoomdhaam/cache-manager";
 import { closeScheduledEventPublisher, consumeScheduledEvents } from "@dhoomdhaam/event-manager";
 import { publishRedisStreamEvent } from "@dhoomdhaam/event-manager/redis/stream-publisher";
-import {
-  HOLD_EXPIRY_EVENT,
-  HOLD_RECORD_RETENTION_MS,
-  holdExpiryEventSchema,
-  holdSchema,
-  type Hold,
-  type JsonValue,
-} from "@dhoomdhaam/types";
+import { HoldStatus, HOLD_EXPIRY_EVENT, HOLD_RECORD_RETENTION_MS } from "@dhoomdhaam/types";
 import { env } from "@worker-service/env.js";
 
 const holdCache = new CacheService<Hold>();
@@ -17,7 +18,7 @@ async function getHold(eventId: string, holdId: string): Promise<Hold | undefine
   const raw = await holdCache.getRaw(holdKey(eventId, holdId));
   if (raw === null) return undefined;
 
-  let value: JsonValue;
+  let value: unknown;
   try {
     value = JSON.parse(raw);
   } catch (cause) {
@@ -46,7 +47,7 @@ const worker = consumeScheduledEvents(async (event) => {
   }
 
   let hold = await getHold(parsed.data.eventId, parsed.data.holdId);
-  if (!hold || hold.status !== "held" || hold.expiresAtMs !== parsed.data.expiresAtMs) {
+  if (!hold || hold.status !== HoldStatus.Held || hold.expiresAtMs !== parsed.data.expiresAtMs) {
     return;
   }
 
@@ -54,7 +55,7 @@ const worker = consumeScheduledEvents(async (event) => {
   if (delayMs > 0) await delay(delayMs);
 
   hold = await getHold(parsed.data.eventId, parsed.data.holdId);
-  if (!hold || hold.status !== "held" || hold.expiresAtMs !== parsed.data.expiresAtMs) {
+  if (!hold || hold.status !== HoldStatus.Held || hold.expiresAtMs !== parsed.data.expiresAtMs) {
     return;
   }
 
@@ -64,15 +65,15 @@ const worker = consumeScheduledEvents(async (event) => {
     resourceKeys: hold.ticketIds.map((ticketId) => ticketHoldKey(hold.eventId, ticketId)),
     resourceIds: hold.ticketIds,
     reservationId: hold.id,
-    status: "available",
-    recordValue: JSON.stringify({ ...hold, status: "available" }),
+    status: HoldStatus.Available,
+    recordValue: JSON.stringify({ ...hold, status: HoldStatus.Available }),
     recordRetentionMs: HOLD_RECORD_RETENTION_MS,
   });
   if (changedTicketIds.length > 0) {
     await publishRedisStreamEvent(env.CENTRIFUGO_STREAM, `seats:${hold.eventId}`, {
       eventId: hold.eventId,
       ticketIds: changedTicketIds,
-      status: "available",
+      status: HoldStatus.Available,
     });
   }
 });

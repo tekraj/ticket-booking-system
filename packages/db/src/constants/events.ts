@@ -4,9 +4,8 @@ export const EVENT_INSERT_BATCH_SIZE = 2_000;
 
 export {
   DEFAULT_HOLD_MINUTES,
-  EVENT_STATUSES,
+  EventStatus,
   MAX_TICKETS_PER_FAN,
-  PERFORMER_ROLES,
-  TICKET_STATUSES,
+  PerformerRole,
+  TicketStatus,
 } from "@dhoomdhaam/types";
-export type { EventStatus, PerformerRole, TicketStatus } from "@dhoomdhaam/types";

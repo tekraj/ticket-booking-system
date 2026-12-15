@@ -1,18 +1,19 @@
 import { eq } from "drizzle-orm";
 import { catalogPrimary, createCatalogEvent, events, primary } from "../src/index.js";
-import { createEventInputSchema, type CreateEventInput } from "@dhoomdhaam/types";
+import { HomeRegion } from "@dhoomdhaam/types";
+import type { CreateEventInput } from "../src/event-write.types.js";
 
 const demoEvents: { slug: string; input: CreateEventInput }[] = [
   {
     slug: "demo-seattle-summer-music-festival-2027",
-    input: createEventInputSchema.parse({
+    input: {
       title: "Seattle Summer Music Festival",
       description: "An outdoor evening of live music on Seattle's waterfront.",
       genre: "Indie",
       performer: "The Northern Lights",
       startsAt: "2027-06-15T19:00:00.000Z",
       endsAt: "2027-06-15T22:30:00.000Z",
-      country: { code: "US", name: "United States", homeRegion: "us" },
+      country: { code: "US", name: "United States", homeRegion: HomeRegion.Us },
       city: { name: "Seattle", region: "Washington", timeZone: "America/Los_Angeles" },
       venue: {
         name: "Harborfront Amphitheater",
@@ -27,18 +28,18 @@ const demoEvents: { slug: string; input: CreateEventInput }[] = [
         frontRow: { price: 75, capacity: 80 },
         ga: { price: 35, capacity: 300 },
       },
-    }),
+    },
   },
   {
     slug: "demo-tokyo-lights-live-2027",
-    input: createEventInputSchema.parse({
+    input: {
       title: "Tokyo Lights Live",
       description: "A high-energy pop show in the heart of Tokyo.",
       genre: "Pop",
       performer: "Neon Sakura",
       startsAt: "2027-07-12T11:00:00.000Z",
       endsAt: "2027-07-12T14:00:00.000Z",
-      country: { code: "JP", name: "Japan", homeRegion: "ap" },
+      country: { code: "JP", name: "Japan", homeRegion: HomeRegion.Ap },
       city: { name: "Tokyo", region: "Tokyo", timeZone: "Asia/Tokyo" },
       venue: {
         name: "Tokyo Dome",
@@ -53,18 +54,18 @@ const demoEvents: { slug: string; input: CreateEventInput }[] = [
         frontRow: { price: 110, capacity: 100 },
         ga: { price: 55, capacity: 400 },
       },
-    }),
+    },
   },
   {
     slug: "demo-london-classical-nights-2027",
-    input: createEventInputSchema.parse({
+    input: {
       title: "London Classical Nights",
       description: "A live orchestral performance in central London.",
       genre: "Classical",
       performer: "London Symphony Collective",
       startsAt: "2027-08-20T18:30:00.000Z",
       endsAt: "2027-08-20T21:00:00.000Z",
-      country: { code: "GB", name: "United Kingdom", homeRegion: "eu" },
+      country: { code: "GB", name: "United Kingdom", homeRegion: HomeRegion.Eu },
       city: { name: "London", region: "England", timeZone: "Europe/London" },
       venue: {
         name: "Royal Festival Hall",
@@ -79,7 +80,7 @@ const demoEvents: { slug: string; input: CreateEventInput }[] = [
         frontRow: { price: 90, capacity: 70 },
         ga: { price: 40, capacity: 250 },
       },
-    }),
+    },
   },
 ];
 

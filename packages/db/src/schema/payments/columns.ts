@@ -1,6 +1,6 @@
 import { char, integer, smallint, text, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { DEFAULT_CURRENCY, PAYMENT_STATUSES } from "../../constants/payments";
-import { id, restrict, timestamps, timestamptz } from "../columns";
+import { DEFAULT_CURRENCY, PaymentStatus } from "../../constants/payments";
+import { enumValues, id, restrict, timestamps, timestamptz } from "../columns";
 import { bookings } from "../bookings/table";
 
 export const paymentsColumns = {
@@ -12,7 +12,9 @@ export const paymentsColumns = {
   userId: uuid("user_id").notNull(),
   attemptNumber: smallint("attempt_number").notNull(),
   idempotencyKey: text("idempotency_key").notNull(),
-  status: text("status", { enum: PAYMENT_STATUSES }).notNull().default(PAYMENT_STATUSES[0]),
+  status: text("status", { enum: enumValues(PaymentStatus) })
+    .notNull()
+    .default(PaymentStatus.Initiated),
   provider: text("provider").notNull(),
   providerPaymentId: text("provider_payment_id"),
   amountCents: integer("amount_cents").notNull(),

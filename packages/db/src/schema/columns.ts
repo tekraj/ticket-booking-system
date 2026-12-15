@@ -1,5 +1,4 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { JsonObject } from "@dhoomdhaam/types";
 import {
   boolean,
   integer,
@@ -10,6 +9,9 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+
+type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+type JsonObject = { [key: string]: JsonValue };
 
 export const id = () =>
   uuid("id")
@@ -37,6 +39,10 @@ export function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
 export const literal = (value: number): SQL => sql.raw(String(value));
 
 export const enumLiteral = (value: string): SQL => sql.raw(`'${value.replaceAll("'", "''")}'`);
+
+export const enumValues = <T extends Record<string, string>>(
+  values: T,
+): [T[keyof T], ...T[keyof T][]] => Object.values(values) as [T[keyof T], ...T[keyof T][]];
 
 export const live = (deletedAt: AnyPgColumn): SQL => sql`${deletedAt} is null`;
 

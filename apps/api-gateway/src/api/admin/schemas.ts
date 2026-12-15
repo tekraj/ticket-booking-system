@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { EventStatus } from "./constants/events";
+import { HomeRegion } from "@dhoomdhaam/types";
+import type { CreateEventInput as DbCreateEventInput } from "@dhoomdhaam/db";
 
 const tierInputSchema = z.object({
   price: z.number().min(0).max(100_000).multipleOf(0.01),
@@ -14,9 +15,13 @@ export const createEventInputSchema = z.object({
   startsAt: z.string().datetime(),
   endsAt: z.string().datetime().optional(),
   country: z.object({
-    code: z.string().trim().length(2).transform((value) => value.toUpperCase()),
+    code: z
+      .string()
+      .trim()
+      .length(2)
+      .transform((value) => value.toUpperCase()),
     name: z.string().trim().min(2).max(100),
-    homeRegion: z.enum(["us", "eu", "ap"]),
+    homeRegion: z.enum(HomeRegion),
   }),
   city: z.object({
     name: z.string().trim().min(2).max(100),
@@ -36,34 +41,13 @@ export const createEventInputSchema = z.object({
     frontRow: tierInputSchema,
     ga: tierInputSchema,
   }),
-});
+}) satisfies z.ZodType<DbCreateEventInput>;
+
 export type CreateEventInput = z.infer<typeof createEventInputSchema>;
 
 export const adminLoginInputSchema = z.object({
   username: z.string().min(1).max(100),
   password: z.string().min(1).max(200),
 });
+
 export type AdminLoginInput = z.infer<typeof adminLoginInputSchema>;
-export type AdminLoginResult = { username: string; token: string };
-
-export type AdminEventStatus = EventStatus;
-export type AdminEventSummary = {
-  id: string;
-  title: string;
-  slug: string;
-  status: AdminEventStatus;
-  startsAt: string;
-  venue: string;
-  city: string;
-  capacity: number;
-  sold: number;
-  tiers: { name: string; priceCents: number; capacity: number | null }[];
-};
-
-export type CreatedEvent = {
-  id: string;
-  title: string;
-  slug: string;
-  startsAt: string;
-  capacity: number;
-};

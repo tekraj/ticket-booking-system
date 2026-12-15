@@ -1,12 +1,8 @@
-import {
-  EVENT_TIER_IDS,
-  MAX_TICKETS_PER_EVENT,
-  type SeatedTierId,
-  type TierId,
-} from "@dhoomdhaam/types";
+import { MAX_TICKETS_PER_EVENT, TierId } from "@dhoomdhaam/types";
+import type { SeatedTierId } from "@web/types/events";
 
-export const TIER_IDS = EVENT_TIER_IDS;
-export type { SeatedTierId, TierId };
+export { TierId };
+export type { SeatedTierId };
 
 /** A fan may hold at most this many tickets per event, across all tiers. */
 export { MAX_TICKETS_PER_EVENT };

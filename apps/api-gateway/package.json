@@ -9,15 +9,15 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && tsc-alias",
     "dev": "pnpm --filter @dhoomdhaam/event-manager build && pnpm --filter @dhoomdhaam/cache-manager build && tsx watch --env-file-if-exists=../../.env --env-file-if-exists=.env src/index.ts",
     "start": "tsx --env-file-if-exists=../../.env --env-file-if-exists=.env src/index.ts",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@dhoomdhaam/cache-manager": "workspace:*",
-    "@dhoomdhaam/event-manager": "workspace:*",
     "@dhoomdhaam/db": "workspace:*",
+    "@dhoomdhaam/event-manager": "workspace:*",
     "@dhoomdhaam/types": "workspace:*",
     "@t3-oss/env-core": "0.13.11",
     "@trpc/server": "11.36.14",
@@ -27,6 +27,7 @@
   "devDependencies": {
     "@dhoomdhaam/tsconfig": "workspace:*",
     "@types/node": "26.6.12",
+    "tsc-alias": "1.9.12",
     "tsx": "4.23.15",
     "typescript": "7.0.2"
   }

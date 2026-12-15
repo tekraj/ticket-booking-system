@@ -1,16 +1,37 @@
-export const EVENT_TIER_IDS = ["vip", "front", "ga"] as const;
-export type TierId = (typeof EVENT_TIER_IDS)[number];
-export type SeatedTierId = Exclude<TierId, "ga">;
+export enum TierId {
+  Vip = "vip",
+  Front = "front",
+  Ga = "ga",
+}
 
-export const EVENT_STATUSES = ["DRAFT", "PUBLISHED", "PAUSED", "CANCELLED", "ENDED"] as const;
-export type EventStatus = (typeof EVENT_STATUSES)[number];
+export enum EventStatus {
+  Draft = "DRAFT",
+  Published = "PUBLISHED",
+  Paused = "PAUSED",
+  Cancelled = "CANCELLED",
+  Ended = "ENDED",
+}
 
-export const PERFORMER_ROLES = ["HEADLINER", "SUPPORT"] as const;
-export type PerformerRole = (typeof PERFORMER_ROLES)[number];
+export enum PerformerRole {
+  Headliner = "HEADLINER",
+  Support = "SUPPORT",
+}
 
-export const TICKET_STATUSES = ["AVAILABLE", "BLOCKED", "HELD", "SOLD"] as const;
-export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export enum TicketStatus {
+  Available = "AVAILABLE",
+  Blocked = "BLOCKED",
+  Held = "HELD",
+  Sold = "SOLD",
+}
+
+export enum SeatStatus {
+  Available = "available",
+  Held = "held",
+  Sold = "sold",
+  Blocked = "blocked",
+}
 
 export const MAX_TICKETS_PER_EVENT = 8;
 export const MAX_TICKETS_PER_FAN = MAX_TICKETS_PER_EVENT;
 export const DEFAULT_HOLD_MINUTES = 10;
+export const EVENTS_PAGE_SIZE = 12;

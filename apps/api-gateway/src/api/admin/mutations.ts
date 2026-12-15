@@ -1,10 +1,10 @@
-import type { AdminLoginInput, AdminLoginResult } from "@dhoomdhaam/types";
+import type { AdminLoginInput } from "@api-gateway/api/admin/schemas";
 import { TRPCError } from "@trpc/server";
 import { ADMIN_TOKEN_TTL_SECONDS } from "@api-gateway/constants/admin";
 import { env } from "@api-gateway/env.js";
 import { constantTimeEqual, createAdminSignature } from "@api-gateway/api/admin/queries";
 
-export function loginAdmin(input: AdminLoginInput): AdminLoginResult {
+export function loginAdmin(input: AdminLoginInput) {
   const validUsername = constantTimeEqual(input.username, env.ADMIN_USERNAME);
   const validPassword = constantTimeEqual(input.password, env.ADMIN_PASSWORD);
   if (!validUsername || !validPassword) {

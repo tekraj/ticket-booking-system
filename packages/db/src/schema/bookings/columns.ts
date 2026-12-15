@@ -1,6 +1,6 @@
 import { char, integer, smallint, text, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { BOOKING_STATUSES, DEFAULT_CURRENCY } from "../../constants/index";
-import { id, restrict, timestamps, timestamptz } from "../columns";
+import { BookingStatus, DEFAULT_CURRENCY } from "../../constants/index";
+import { enumValues, id, restrict, timestamps, timestamptz } from "../columns";
 import { events } from "../events/table";
 import { payments } from "../payments/table";
 
@@ -13,7 +13,9 @@ export const bookingsColumns = {
   userId: uuid("user_id").notNull(),
   buyerName: text("buyer_name").notNull(),
   buyerEmail: text("buyer_email").notNull(),
-  status: text("status", { enum: BOOKING_STATUSES }).notNull().default(BOOKING_STATUSES[0]),
+  status: text("status", { enum: enumValues(BookingStatus) })
+    .notNull()
+    .default(BookingStatus.Held),
   ticketCount: smallint("ticket_count").notNull(),
   amountCents: integer("amount_cents").notNull(),
   currency: char("currency", { length: 3 }).notNull().default(DEFAULT_CURRENCY),

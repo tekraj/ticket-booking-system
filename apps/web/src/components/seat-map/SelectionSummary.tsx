@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { CheckoutResult, ReservationResult, Seat, SeatPlan } from "@dhoomdhaam/types";
+import {
+  CheckoutOutcome,
+  HoldSyncStatus,
+  PaymentStatus,
+  SeatStatus,
+  checkoutInputSchema,
+  syncHoldInputSchema,
+} from "@dhoomdhaam/types";
 import { formatPrice } from "@web/lib/format";
-import { MAX_TICKETS_PER_EVENT, TIERS, type SeatedTierId } from "@web/lib/tiers";
+import { MAX_TICKETS_PER_EVENT, TierId, TIERS, type SeatedTierId } from "@web/lib/tiers";
+import type { CheckoutResult, ReservationResult } from "@web/types/booking";
+import type { Seat, SeatPlan } from "@web/types/events";
 import {
   EMPTY_TICKET_IDS,
   ticketCount,
@@ -42,7 +51,7 @@ export function SelectionSummary({
   const [notice, setNotice] = useState<string>();
   const [hold, setHold] = useState<ReservationResult>();
   const [checkoutResult, setCheckoutResult] = useState<CheckoutResult>();
-  const [outcome, setOutcome] = useState<"approve" | "decline">("approve");
+  const [outcome, setOutcome] = useState<CheckoutOutcome>(CheckoutOutcome.Approve);
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const revision = useRef(0);
@@ -58,7 +67,7 @@ export function SelectionSummary({
     .map((id) => plan.seatsById[id])
     .filter((seat): seat is Seat => seat !== undefined)
     .sort((left, right) => left.row.localeCompare(right.row) || left.number - right.number);
-  const lines: Line[] = (["vip", "front"] as SeatedTierId[]).flatMap((tier) => {
+  const lines: Line[] = ([TierId.Vip, TierId.Front] as SeatedTierId[]).flatMap((tier) => {
     const picked = seats.filter((seat) => seat.tier === tier);
     if (picked.length === 0) return [];
     return [
@@ -70,8 +79,8 @@ export function SelectionSummary({
         amount: picked.length * plan.prices[tier],
         unavailable: picked.some(
           (seat) =>
-            seat.status !== "available" &&
-            !(seat.status === "held" && ownedTicketIds.includes(seat.id)),
+            seat.status !== SeatStatus.Available &&
+            !(seat.status === SeatStatus.Held && ownedTicketIds.includes(seat.id)),
         ),
       },
     ];
@@ -116,17 +125,18 @@ export function SelectionSummary({
     let active = true;
     setBusy(true);
     setNotice(undefined);
-    void trpcClient.booking.sync
-      .mutate({
+    void syncHoldInputSchema
+      .parseAsync({
         eventId,
         seatIds: selection.seatIds,
         gaQuantity: selection.gaQuantity,
         holdId: selection.holdId,
         revision: requestRevision,
       })
+      .then((input) => trpcClient.booking.sync.mutate(input))
       .then((result) => {
         if (!active || requestRevision !== revision.current) return;
-        if (result.status === "conflict") {
+        if (result.status === HoldSyncStatus.Conflict) {
           if (result.reservation) {
             const seatIds = result.reservation.ticketIds.filter(
               (ticketId) => seatsById.current[ticketId] !== undefined,
@@ -184,14 +194,15 @@ export function SelectionSummary({
       setHold(undefined);
       setNotice("Your ticket hold expired. Select tickets again to continue.");
       const requestRevision = nextRevision();
-      void trpcClient.booking.sync
-        .mutate({
+      void syncHoldInputSchema
+        .parseAsync({
           eventId,
           seatIds: [],
           gaQuantity: 0,
           holdId: hold.holdId,
           revision: requestRevision,
         })
+        .then((input) => trpcClient.booking.sync.mutate(input))
         .then(() => clear(eventId))
         .catch((error) =>
           setNotice(
@@ -208,13 +219,14 @@ export function SelectionSummary({
     setBusy(true);
     setNotice(undefined);
     try {
-      const result = await trpcClient.booking.checkout.mutate({
+      const input = await checkoutInputSchema.parseAsync({
         eventId,
         holdId: hold.holdId,
         outcome,
       });
+      const result = await trpcClient.booking.checkout.mutate(input);
       setCheckoutResult(result);
-      if (result.status === "SUCCEEDED") onPurchased(hold.ticketIds);
+      if (result.status === PaymentStatus.Succeeded) onPurchased(hold.ticketIds);
       setHold(undefined);
       clear(eventId);
     } catch (error) {
@@ -231,13 +243,14 @@ export function SelectionSummary({
       const requestRevision = nextRevision();
       setBusy(true);
       try {
-        await trpcClient.booking.sync.mutate({
+        const input = await syncHoldInputSchema.parseAsync({
           eventId,
           seatIds: [],
           gaQuantity: 0,
           holdId: selection.holdId,
           revision: requestRevision,
         });
+        await trpcClient.booking.sync.mutate(input);
       } catch (error) {
         setNotice(
           error instanceof Error ? errorMessage(error) : "The request failed. Please try again.",
@@ -316,12 +329,16 @@ export function SelectionSummary({
             <select
               value={outcome}
               onChange={(event) =>
-                setOutcome(event.target.value === "decline" ? "decline" : "approve")
+                setOutcome(
+                  event.target.value === CheckoutOutcome.Decline
+                    ? CheckoutOutcome.Decline
+                    : CheckoutOutcome.Approve,
+                )
               }
               className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-normal"
             >
-              <option value="approve">Approve payment</option>
-              <option value="decline">Decline payment</option>
+              <option value={CheckoutOutcome.Approve}>Approve payment</option>
+              <option value={CheckoutOutcome.Decline}>Decline payment</option>
             </select>
           </label>
           <button
@@ -349,13 +366,15 @@ export function SelectionSummary({
         <p
           role="status"
           className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-            checkoutResult.status === "SUCCEEDED"
+            checkoutResult.status === PaymentStatus.Succeeded
               ? "bg-emerald-50 text-emerald-800"
               : "bg-rose-50 text-rose-800"
           }`}
         >
-          {checkoutResult.status === "SUCCEEDED" ? "Payment approved" : "Payment declined"} ·
-          Reference {checkoutResult.reference}
+          {checkoutResult.status === PaymentStatus.Succeeded
+            ? "Payment approved"
+            : "Payment declined"}{" "}
+          · Reference {checkoutResult.reference}
         </p>
       )}
       {notice && (

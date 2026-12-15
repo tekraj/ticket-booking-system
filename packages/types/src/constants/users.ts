@@ -1,2 +1,5 @@
-export const USER_ROLES = ["FAN", "ADMIN", "USER"] as const;
-export type UserRole = (typeof USER_ROLES)[number];
+export enum UserRole {
+  Fan = "FAN",
+  Admin = "ADMIN",
+  User = "USER",
+}

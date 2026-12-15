@@ -5,8 +5,8 @@ import {
   holdRevisionKey,
   idempotencyKey,
   ticketHoldKey,
+  type Hold,
 } from "@dhoomdhaam/cache-manager";
-import type { Hold } from "@dhoomdhaam/types";
 
 export { expiryKey, holdKey, holdRevisionKey, idempotencyKey, ticketHoldKey };
 

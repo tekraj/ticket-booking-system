@@ -1,19 +1,21 @@
-import type { SeatStatus, TierId } from "@dhoomdhaam/types";
+import { SeatStatus, TicketStatus, TierId } from "@dhoomdhaam/types";
 
 export function tierId(name: string): TierId {
   const normalized = name.toLowerCase();
-  if (normalized.includes("vip")) return "vip";
-  if (normalized.includes("front")) return "front";
-  return "ga";
+  if (normalized.includes("vip")) return TierId.Vip;
+  if (normalized.includes("front")) return TierId.Front;
+  return TierId.Ga;
 }
 
 export function ticketStatus(
   status: string,
   redisValue: string | null,
 ): { status: SeatStatus; expiresAtMs?: number } {
-  if (status === "SOLD" || redisValue === "SOLD") return { status: "sold" };
-  if (status === "BLOCKED") return { status: "blocked" };
-  if (status === "HELD") return { status: "held" };
-  if (redisValue) return { status: "held" };
-  return { status: "available" };
+  if (status === TicketStatus.Sold || redisValue === TicketStatus.Sold) {
+    return { status: SeatStatus.Sold };
+  }
+  if (status === TicketStatus.Blocked) return { status: SeatStatus.Blocked };
+  if (status === TicketStatus.Held) return { status: SeatStatus.Held };
+  if (redisValue) return { status: SeatStatus.Held };
+  return { status: SeatStatus.Available };
 }

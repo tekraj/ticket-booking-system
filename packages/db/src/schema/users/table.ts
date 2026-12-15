@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, pgTable, uniqueIndex } from "drizzle-orm/pg-core";
-import { USER_ROLES } from "../../constants/users";
+import { UserRole } from "../../constants/users";
 import { live, oneOf } from "../columns";
 import { usersColumns } from "./columns";
 
@@ -9,5 +9,5 @@ export const users = pgTable("users", usersColumns, (t) => [
   uniqueIndex("users_phone_uq")
     .on(t.phone)
     .where(sql`${t.phone} is not null and ${t.deletedAt} is null`),
-  check("users_role_check", oneOf(t.role, USER_ROLES)),
+  check("users_role_check", oneOf(t.role, Object.values(UserRole))),
 ]);

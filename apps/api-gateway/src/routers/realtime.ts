@@ -1,4 +1,4 @@
-import { eventIdInputSchema } from "@dhoomdhaam/types";
+import { eventIdInputSchema } from "@api-gateway/api/schemas";
 import { getConnectionToken } from "@api-gateway/api/realtime/queries";
 import { router, webUserProcedure } from "@api-gateway/trpc";
 

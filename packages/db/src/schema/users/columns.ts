@@ -1,6 +1,6 @@
 import { boolean, text } from "drizzle-orm/pg-core";
-import { USER_ROLES } from "../../constants/users";
-import { id, timestamps, timestamptz } from "../columns";
+import { UserRole } from "../../constants/users";
+import { enumValues, id, timestamps, timestamptz } from "../columns";
 
 export const usersColumns = {
   id: id(),
@@ -8,7 +8,9 @@ export const usersColumns = {
   name: text("name").notNull(),
   phone: text("phone"),
   smsOptIn: boolean("sms_opt_in").notNull().default(false),
-  role: text("role", { enum: USER_ROLES }).notNull().default(USER_ROLES[0]),
+  role: text("role", { enum: enumValues(UserRole) })
+    .notNull()
+    .default(UserRole.Fan),
   tokensValidAfter: timestamptz("tokens_valid_after").notNull().defaultNow(),
   ...timestamps(),
 };

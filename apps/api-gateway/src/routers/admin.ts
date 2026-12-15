@@ -1,5 +1,5 @@
 import { createCatalogEvent } from "@dhoomdhaam/db";
-import { adminLoginInputSchema, createEventInputSchema } from "@dhoomdhaam/types";
+import { adminLoginInputSchema, createEventInputSchema } from "@api-gateway/api/admin/schemas";
 import { loginAdmin } from "@api-gateway/api/admin/mutations";
 import { listAdminEvents } from "@api-gateway/api/admin/queries";
 import { adminProcedure, publicProcedure, router } from "@api-gateway/trpc";

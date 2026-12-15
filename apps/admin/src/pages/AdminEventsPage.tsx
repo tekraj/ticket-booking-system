@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { AdminEventSummary } from "@dhoomdhaam/types";
+import { HomeRegion } from "@dhoomdhaam/types";
 import { trpcClient } from "@admini/trpc";
+import type { AdminEventSummary } from "@admini/types/events";
 
 type EventForm = {
   title: string;
@@ -11,7 +12,7 @@ type EventForm = {
   endsAt: string;
   countryCode: string;
   countryName: string;
-  homeRegion: "us" | "eu" | "ap";
+  homeRegion: HomeRegion;
   city: string;
   cityRegion: string;
   timeZone: string;
@@ -43,7 +44,7 @@ const initialForm: EventForm = {
   endsAt: "",
   countryCode: "NP",
   countryName: "Nepal",
-  homeRegion: "ap",
+  homeRegion: HomeRegion.Ap,
   city: "Kathmandu",
   cityRegion: "",
   timeZone: "Asia/Kathmandu",
@@ -87,7 +88,7 @@ export function AdminEventsPage() {
     void refreshEvents();
   }, []);
 
-  function update(field: keyof EventForm, value: string): void {
+  function update<Field extends keyof EventForm>(field: Field, value: EventForm[Field]): void {
     setForm((current) => ({ ...current, [field]: value }));
   }
 
@@ -152,11 +153,37 @@ export function AdminEventsPage() {
         <form onSubmit={createEvent} className="mt-6 space-y-6">
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 font-semibold">Event details</legend>
-            <TextField label="Event title" value={form.title} onChange={(v) => update("title", v)} required />
-            <TextField label="Genre" value={form.genre} onChange={(v) => update("genre", v)} required />
-            <TextField label="Performer" value={form.performer} onChange={(v) => update("performer", v)} required />
-            <TextField label="Starts at (local time)" type="datetime-local" value={form.startsAt} onChange={(v) => update("startsAt", v)} required />
-            <TextField label="Ends at (optional)" type="datetime-local" value={form.endsAt} onChange={(v) => update("endsAt", v)} />
+            <TextField
+              label="Event title"
+              value={form.title}
+              onChange={(v) => update("title", v)}
+              required
+            />
+            <TextField
+              label="Genre"
+              value={form.genre}
+              onChange={(v) => update("genre", v)}
+              required
+            />
+            <TextField
+              label="Performer"
+              value={form.performer}
+              onChange={(v) => update("performer", v)}
+              required
+            />
+            <TextField
+              label="Starts at (local time)"
+              type="datetime-local"
+              value={form.startsAt}
+              onChange={(v) => update("startsAt", v)}
+              required
+            />
+            <TextField
+              label="Ends at (optional)"
+              type="datetime-local"
+              value={form.endsAt}
+              onChange={(v) => update("endsAt", v)}
+            />
             <label className="block text-sm font-medium sm:col-span-2">
               Description
               <textarea
@@ -171,40 +198,120 @@ export function AdminEventsPage() {
 
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-3 font-semibold">Location and venue</legend>
-            <TextField label="Venue name" value={form.venue} onChange={(v) => update("venue", v)} required />
-            <TextField label="Address" value={form.addressLine1} onChange={(v) => update("addressLine1", v)} required />
-            <TextField label="Address line 2" value={form.addressLine2} onChange={(v) => update("addressLine2", v)} />
-            <TextField label="Postal code" value={form.postalCode} onChange={(v) => update("postalCode", v)} />
-            <TextField label="City" value={form.city} onChange={(v) => update("city", v)} required />
-            <TextField label="State / region" value={form.cityRegion} onChange={(v) => update("cityRegion", v)} />
-            <TextField label="Time zone (IANA)" value={form.timeZone} onChange={(v) => update("timeZone", v)} required />
+            <TextField
+              label="Venue name"
+              value={form.venue}
+              onChange={(v) => update("venue", v)}
+              required
+            />
+            <TextField
+              label="Address"
+              value={form.addressLine1}
+              onChange={(v) => update("addressLine1", v)}
+              required
+            />
+            <TextField
+              label="Address line 2"
+              value={form.addressLine2}
+              onChange={(v) => update("addressLine2", v)}
+            />
+            <TextField
+              label="Postal code"
+              value={form.postalCode}
+              onChange={(v) => update("postalCode", v)}
+            />
+            <TextField
+              label="City"
+              value={form.city}
+              onChange={(v) => update("city", v)}
+              required
+            />
+            <TextField
+              label="State / region"
+              value={form.cityRegion}
+              onChange={(v) => update("cityRegion", v)}
+            />
+            <TextField
+              label="Time zone (IANA)"
+              value={form.timeZone}
+              onChange={(v) => update("timeZone", v)}
+              required
+            />
             <div className="grid grid-cols-2 gap-3">
-              <TextField label="Country code" value={form.countryCode} onChange={(v) => update("countryCode", v)} required maxLength={2} />
-              <TextField label="Country" value={form.countryName} onChange={(v) => update("countryName", v)} required />
+              <TextField
+                label="Country code"
+                value={form.countryCode}
+                onChange={(v) => update("countryCode", v)}
+                required
+                maxLength={2}
+              />
+              <TextField
+                label="Country"
+                value={form.countryName}
+                onChange={(v) => update("countryName", v)}
+                required
+              />
             </div>
             <label className="block text-sm font-medium">
               Shard region
               <select
                 value={form.homeRegion}
-                onChange={(event) => update("homeRegion", event.target.value)}
+                onChange={(event) => {
+                  const homeRegion = Object.values(HomeRegion).find(
+                    (region) => region === event.target.value,
+                  );
+                  if (homeRegion) update("homeRegion", homeRegion);
+                }}
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-normal"
               >
-                <option value="us">Americas (us)</option>
-                <option value="eu">Europe (eu)</option>
-                <option value="ap">Asia Pacific (ap)</option>
+                <option value={HomeRegion.Us}>Americas (us)</option>
+                <option value={HomeRegion.Eu}>Europe (eu)</option>
+                <option value={HomeRegion.Ap}>Asia Pacific (ap)</option>
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <TextField label="Latitude" type="number" step="any" value={form.latitude} onChange={(v) => update("latitude", v)} required />
-              <TextField label="Longitude" type="number" step="any" value={form.longitude} onChange={(v) => update("longitude", v)} required />
+              <TextField
+                label="Latitude"
+                type="number"
+                step="any"
+                value={form.latitude}
+                onChange={(v) => update("latitude", v)}
+                required
+              />
+              <TextField
+                label="Longitude"
+                type="number"
+                step="any"
+                value={form.longitude}
+                onChange={(v) => update("longitude", v)}
+                required
+              />
             </div>
           </fieldset>
 
           <fieldset className="grid gap-4 sm:grid-cols-3">
             <legend className="mb-3 font-semibold">Ticket tiers (USD)</legend>
-            <TierFields label="VIP" price={form.vipPrice} capacity={form.vipCapacity} onPrice={(v) => update("vipPrice", v)} onCapacity={(v) => update("vipCapacity", v)} />
-            <TierFields label="Front Row" price={form.frontPrice} capacity={form.frontCapacity} onPrice={(v) => update("frontPrice", v)} onCapacity={(v) => update("frontCapacity", v)} />
-            <TierFields label="General Admission" price={form.gaPrice} capacity={form.gaCapacity} onPrice={(v) => update("gaPrice", v)} onCapacity={(v) => update("gaCapacity", v)} />
+            <TierFields
+              label="VIP"
+              price={form.vipPrice}
+              capacity={form.vipCapacity}
+              onPrice={(v) => update("vipPrice", v)}
+              onCapacity={(v) => update("vipCapacity", v)}
+            />
+            <TierFields
+              label="Front Row"
+              price={form.frontPrice}
+              capacity={form.frontCapacity}
+              onPrice={(v) => update("frontPrice", v)}
+              onCapacity={(v) => update("frontCapacity", v)}
+            />
+            <TierFields
+              label="General Admission"
+              price={form.gaPrice}
+              capacity={form.gaCapacity}
+              onPrice={(v) => update("gaPrice", v)}
+              onCapacity={(v) => update("gaCapacity", v)}
+            />
           </fieldset>
 
           {error && (
@@ -213,7 +320,10 @@ export function AdminEventsPage() {
             </p>
           )}
           {notice && (
-            <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            <p
+              role="status"
+              className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
+            >
               {notice}
             </p>
           )}

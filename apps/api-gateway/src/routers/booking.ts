@@ -1,17 +1,17 @@
 import {
-  eventIdInputSchema,
   checkoutInputSchema,
   releaseInputSchema,
   reserveInputSchema,
   syncHoldInputSchema,
 } from "@dhoomdhaam/types";
+import { eventIdInputSchema } from "@api-gateway/api/schemas";
 import {
-  checkout,
   releaseTickets,
   reserveTickets,
   syncTicketSelection,
 } from "@api-gateway/api/booking/mutations";
 import { listUserTicketIds } from "@api-gateway/api/booking/queries";
+import { checkout } from "@api-gateway/api/checkout/mutation";
 import { router, webUserProcedure } from "@api-gateway/trpc";
 
 export const bookingRouter = router({

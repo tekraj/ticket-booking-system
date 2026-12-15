@@ -1,8 +1,8 @@
 import { text } from "drizzle-orm/pg-core";
-import { CATALOG_OUTBOX_JOBS } from "../../constants/outbox";
-import { outboxColumns } from "../columns";
+import { CatalogOutboxJob } from "../../constants/outbox";
+import { enumValues, outboxColumns } from "../columns";
 
 export const catalogOutboxColumns = {
-  job: text("job", { enum: CATALOG_OUTBOX_JOBS }).notNull(),
+  job: text("job", { enum: enumValues(CatalogOutboxJob) }).notNull(),
   ...outboxColumns(),
 };

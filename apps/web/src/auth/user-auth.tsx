@@ -6,7 +6,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import type { WebUser } from "@dhoomdhaam/types";
+import { releaseInputSchema } from "@dhoomdhaam/types";
+import type { WebUser } from "@web/types/users";
 import { clearWebUserToken, getWebUserToken, setWebUserToken } from "@web/auth/token";
 import { useSelectionStore } from "@web/stores/selection-store";
 import { trpcClient } from "@web/trpc";
@@ -101,8 +102,8 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
       ([eventId, selection]) => (selection.holdId ? [{ eventId, holdId: selection.holdId }] : []),
     );
     const releaseResults = await Promise.allSettled(
-      activeHolds.map(({ eventId, holdId }) =>
-        trpcClient.booking.release.mutate({ eventId, holdId }),
+      activeHolds.map(async ({ eventId, holdId }) =>
+        trpcClient.booking.release.mutate(await releaseInputSchema.parseAsync({ eventId, holdId })),
       ),
     );
 

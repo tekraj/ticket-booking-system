@@ -1,7 +1,16 @@
 import { Centrifuge, State, type PublicationContext, type TransportEndpoint } from "centrifuge";
 import { useEffect, useState } from "react";
-import { seatChangeSchema, type SeatChangeMessage } from "@dhoomdhaam/types";
+import { z } from "zod";
+import { HoldStatus } from "@dhoomdhaam/types";
 import { trpcClient } from "@web/trpc";
+import type { SeatChangeMessage } from "@web/types/booking";
+
+const seatChangeSchema = z.object({
+  eventId: z.string().uuid(),
+  ticketIds: z.array(z.string().uuid()),
+  status: z.enum(HoldStatus),
+  expiresAtMs: z.number().int().positive().optional(),
+});
 
 /** Local development connects directly to Centrifugo; production uses nginx. */
 const NOTIFICATION_PATH = "/notification";

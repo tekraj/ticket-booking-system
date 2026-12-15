@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { EventSummary } from "@dhoomdhaam/types";
+import type { EventSummary } from "@web/types/events";
 import { eventDateParts, formatPrice } from "@web/lib/format";
 
 export function EventCard({ event }: { event: EventSummary }) {

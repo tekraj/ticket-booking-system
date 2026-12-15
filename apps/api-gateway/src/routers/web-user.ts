@@ -1,4 +1,4 @@
-import { webUserLoginInputSchema } from "@dhoomdhaam/types";
+import { webUserLoginInputSchema } from "@api-gateway/api/user/schemas";
 import { loginWebUser, logoutWebUser } from "@api-gateway/api/user/mutations";
 import { publicProcedure, router, webUserProcedure } from "@api-gateway/trpc";
 

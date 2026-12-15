@@ -1,0 +1,55 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "docker-compose up",
+      "type": "shell",
+      "command": " docker compose -f docker-compose-dev.yml up -d",
+      "group": "build",
+      "presentation": {
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "API Gateway",
+      "type": "shell",
+      "command": "pnpm  --filter=@dhoomdhaam/api-gateway dev",
+      "group": "build",
+      "presentation": {
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Web",
+      "type": "shell",
+      "command": "pnpm dev  --filter=@dhoomdhaam/web",
+      "group": "build",
+      "presentation": {
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Admin",
+      "type": "shell",
+      "command": "pnpm dev  --filter=@dhoomdhaam/admin",
+      "group": "build",
+      "presentation": {
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Worker",
+      "type": "shell",
+      "command": "pnpm dev  --filter=@dhoomdhaam/worker-service",
+      "group": "build",
+      "presentation": {
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

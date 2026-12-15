@@ -1,6 +1,6 @@
 import { smallint, text, uuid } from "drizzle-orm/pg-core";
-import { PERFORMER_ROLES } from "../../constants/events";
-import { id, restrict, timestamps } from "../columns";
+import { PerformerRole } from "../../constants/events";
+import { enumValues, id, restrict, timestamps } from "../columns";
 import { events } from "../events/table";
 import { performers } from "../performers/table";
 
@@ -13,6 +13,6 @@ export const eventPerformersColumns = {
     .notNull()
     .references(() => performers.id, restrict),
   billingOrder: smallint("billing_order").notNull(),
-  role: text("role", { enum: PERFORMER_ROLES }).notNull(),
+  role: text("role", { enum: enumValues(PerformerRole) }).notNull(),
   ...timestamps(),
 };

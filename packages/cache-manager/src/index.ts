@@ -1,4 +1,11 @@
 import { redisClient } from "./redis-client";
+export * from "./hold-schemas";
+import {
+  HoldStatus,
+  ResourceReservationStatus,
+  ResourceSynchronizationStatus,
+  TicketStatus,
+} from "@dhoomdhaam/types";
 
 export * from "./hold-keys";
 
@@ -31,7 +38,11 @@ export type ResourceReservationInput = {
 };
 
 export type ResourceReservationResult =
-  { status: "conflict" } | { status: "reserved" | "existing"; reservationId: string };
+  | { status: typeof ResourceReservationStatus.Conflict }
+  | {
+      status: typeof ResourceReservationStatus.Reserved | typeof ResourceReservationStatus.Existing;
+      reservationId: string;
+    };
 
 export type ResourceSynchronizationInput = {
   recordKey: string;
@@ -49,7 +60,7 @@ export type ResourceSynchronizationInput = {
 };
 
 export type ResourceSynchronizationResult = {
-  status: "updated" | "stale" | "conflict";
+  status: ResourceSynchronizationStatus;
   addedResourceIds: string[];
   removedResourceIds: string[];
 };
@@ -60,7 +71,7 @@ export type FinalizeReservationInput = {
   resourceKeys: string[];
   resourceIds: string[];
   reservationId: string;
-  status: "sold" | "available";
+  status: HoldStatus;
   recordValue: string;
   recordRetentionMs: number;
 };
@@ -90,14 +101,14 @@ if not existing then
   return {}
 end
 local existingRecord = cjson.decode(existing)
-if existingRecord.id ~= ARGV[1] or existingRecord.status ~= "held" then
+if existingRecord.id ~= ARGV[1] or existingRecord.status ~= "${HoldStatus.Held}" then
   return {}
 end
 local changed = {}
 for i = 3, #KEYS do
   local resourceId = ARGV[i + 2]
-  if ARGV[2] == "sold" then
-    redis.call("SET", KEYS[i], "SOLD")
+  if ARGV[2] == "${HoldStatus.Sold}" then
+    redis.call("SET", KEYS[i], "${TicketStatus.Sold}")
     table.insert(changed, resourceId)
   else
     local owner = redis.call("GET", KEYS[i])
@@ -125,15 +136,15 @@ end
 local incomingRevision = tonumber(ARGV[6])
 local storedRevision = tonumber(redis.call("GET", KEYS[3]) or "-1")
 if incomingRevision <= storedRevision then
-  return {"stale", "[]", "[]"}
+  return {"${ResourceSynchronizationStatus.Stale}", "[]", "[]"}
 end
 redis.call("SET", KEYS[3], tostring(incomingRevision), "PX", ARGV[5])
 
 local existing = redis.call("GET", KEYS[1])
 if existing then
   local existingRecord = cjson.decode(existing)
-  if existingRecord.id ~= ARGV[2] or existingRecord.status ~= "held" then
-    return {"conflict", "[]", "[]"}
+  if existingRecord.id ~= ARGV[2] or existingRecord.status ~= "${HoldStatus.Held}" then
+    return {"${ResourceSynchronizationStatus.Conflict}", "[]", "[]"}
   end
 end
 
@@ -144,7 +155,7 @@ end
 for i = 4, #KEYS do
   local owner = redis.call("GET", KEYS[i])
   if owner and owner ~= ARGV[2] then
-    return {"conflict", "[]", "[]"}
+    return {"${ResourceSynchronizationStatus.Conflict}", "[]", "[]"}
   end
 end
 
@@ -173,7 +184,7 @@ end
 
 if ARGV[1] == "" then
   redis.call("ZREM", KEYS[2], ARGV[2])
-  return {"updated", encodeResourceIds(added), encodeResourceIds(removed)}
+  return {"${ResourceSynchronizationStatus.Updated}", encodeResourceIds(added), encodeResourceIds(removed)}
 end
 
 redis.call("SET", KEYS[1], ARGV[1], "PX", ARGV[5])
@@ -182,7 +193,7 @@ if #KEYS > 3 then
 else
   redis.call("ZREM", KEYS[2], ARGV[2])
 end
-return {"updated", encodeResourceIds(added), encodeResourceIds(removed)}
+return {"${ResourceSynchronizationStatus.Updated}", encodeResourceIds(added), encodeResourceIds(removed)}
 `;
 
 export class RedisCacheProvider implements CacheProvider {
@@ -339,9 +350,10 @@ export class CacheService<T> {
     ) {
       throw new Error("Redis returned an invalid resource reservation result");
     }
-    if (result[0] === 0) return { status: "conflict" };
+    if (result[0] === 0) return { status: ResourceReservationStatus.Conflict };
     return {
-      status: result[0] === 1 ? "reserved" : "existing",
+      status:
+        result[0] === 1 ? ResourceReservationStatus.Reserved : ResourceReservationStatus.Existing,
       reservationId: result[1],
     };
   }
@@ -369,7 +381,9 @@ export class CacheService<T> {
     if (
       !Array.isArray(result) ||
       typeof result[0] !== "string" ||
-      !["updated", "stale", "conflict"].includes(result[0]) ||
+      !Object.values(ResourceSynchronizationStatus).includes(
+        result[0] as ResourceSynchronizationStatus,
+      ) ||
       typeof result[1] !== "string" ||
       typeof result[2] !== "string"
     ) {

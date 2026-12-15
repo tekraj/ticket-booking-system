@@ -1,7 +1,8 @@
-import type { Seat, SeatPlan, SeatSection } from "@dhoomdhaam/types";
+import { SeatStatus } from "@dhoomdhaam/types";
 import { formatPrice } from "@web/lib/format";
-import { MAX_TICKETS_PER_EVENT, TIER_IDS, TIERS } from "@web/lib/tiers";
+import { MAX_TICKETS_PER_EVENT, TierId, TIERS } from "@web/lib/tiers";
 import { ticketCount, useEventSelection, useSelectionStore } from "@web/stores/selection-store";
+import type { Seat, SeatPlan, SeatSection } from "@web/types/events";
 
 type Props = {
   eventId: string;
@@ -52,7 +53,7 @@ export function SeatMap({ eventId, plan, ownedTicketIds, bookedTicketIds }: Prop
 function Legend({ prices }: { prices: SeatPlan["prices"] }) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-stone-600">
-      {TIER_IDS.map((tier) => (
+      {Object.values(TierId).map((tier) => (
         <li key={tier} className="flex items-center gap-1.5">
           <span className={`h-3 w-3 rounded-sm ${TIERS[tier].swatch}`} />
           {TIERS[tier].label} · {formatPrice(prices[tier])}
@@ -143,15 +144,15 @@ function SeatButton({
   const toggleSeat = useSelectionStore((state) => state.toggleSeat);
   const tier = TIERS[seat.tier];
   const selected = selection.seatIds.includes(seat.id);
-  const owned = seat.status === "held" && ownedTicketIds.includes(seat.id);
-  const booked = seat.status === "sold" && bookedTicketIds.includes(seat.id);
+  const owned = seat.status === SeatStatus.Held && ownedTicketIds.includes(seat.id);
+  const booked = seat.status === SeatStatus.Sold && bookedTicketIds.includes(seat.id);
   const name = `${tier.label}, row ${seat.row}, seat ${seat.number}`;
   const shape =
     "grid h-6 w-6 place-items-center rounded-t-md rounded-b-sm border text-[10px] leading-none font-medium";
 
-  if (booked || (seat.status !== "available" && !selected)) {
-    const held = seat.status === "held";
-    const unavailable = seat.status === "blocked";
+  if (booked || (seat.status !== SeatStatus.Available && !selected)) {
+    const held = seat.status === SeatStatus.Held;
+    const unavailable = seat.status === SeatStatus.Blocked;
     return (
       <span
         role="img"
@@ -179,7 +180,7 @@ function SeatButton({
   }
 
   const atLimit = !selected && ticketCount(selection) >= MAX_TICKETS_PER_EVENT;
-  const isAvailable = seat.status === "available";
+  const isAvailable = seat.status === SeatStatus.Available;
   const selectable = isAvailable || owned;
   return (
     <button
@@ -188,7 +189,7 @@ function SeatButton({
       aria-label={`${name}, ${formatPrice(price)}`}
       title={
         !selectable
-          ? `${seat.status === "held" ? "Held by another fan" : seat.status === "blocked" ? "Unavailable" : "Sold"}; remove it from your selection`
+          ? `${seat.status === SeatStatus.Held ? "Held by another fan" : seat.status === SeatStatus.Blocked ? "Unavailable" : "Sold"}; remove it from your selection`
           : atLimit
             ? `Limit of ${MAX_TICKETS_PER_EVENT} tickets reached`
             : `Row ${seat.row}, seat ${seat.number}`
@@ -200,7 +201,7 @@ function SeatButton({
           ? `${owned ? "border-orange-600 bg-orange-400 text-white shadow-sm" : tier.selected} ring-2 ring-orange-500 ring-offset-1`
           : isAvailable
             ? tier.available
-            : seat.status === "held"
+            : seat.status === SeatStatus.Held
               ? "border-stone-300 bg-[repeating-linear-gradient(45deg,var(--color-stone-200)_0_2px,transparent_2px_4px)] text-stone-400"
               : "border-stone-400 bg-stone-300 text-stone-500"
       }`}

@@ -1,12 +1,13 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import type { SeatPlan, SeatStatus } from "@dhoomdhaam/types";
+import { HoldStatus, SeatStatus } from "@dhoomdhaam/types";
 import { SeatMap } from "@web/components/seat-map/SeatMap";
 import { SelectionSummary } from "@web/components/seat-map/SelectionSummary";
 import { formatEventDateTime } from "@web/lib/format";
 import { useRealtimeChannel } from "@web/realtime";
 import { useOwnedTicketIds } from "@web/stores/selection-store";
 import { trpcClient } from "@web/trpc";
+import type { SeatPlan } from "@web/types/events";
 
 const route = getRouteApi("/events/$eventId");
 type LiveStatus = { status: SeatStatus; expiresAtMs?: number };
@@ -50,7 +51,12 @@ export function EventSeatsPage() {
       const next = { ...current };
       for (const ticketId of latestChange.ticketIds) {
         next[ticketId] = {
-          status: latestChange.status,
+          status:
+            latestChange.status === HoldStatus.Held
+              ? SeatStatus.Held
+              : latestChange.status === HoldStatus.Sold
+                ? SeatStatus.Sold
+                : SeatStatus.Available,
           ...(latestChange.expiresAtMs === undefined
             ? {}
             : { expiresAtMs: latestChange.expiresAtMs }),
@@ -65,7 +71,9 @@ export function EventSeatsPage() {
       Object.values(initialPlan.expiresAtByTicketId).some((expiresAt) => expiresAt > now) ||
       Object.values(liveStatuses).some(
         (status) =>
-          status.status === "held" && status.expiresAtMs !== undefined && status.expiresAtMs > now,
+          status.status === SeatStatus.Held &&
+          status.expiresAtMs !== undefined &&
+          status.expiresAtMs > now,
       );
     if (!hasTimedHolds) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -151,8 +159,8 @@ function applyLiveStatuses(
   }
   for (const [ticketId, status] of Object.entries(statusByTicketId)) {
     const expiresAt = expiresAtByTicketId[ticketId];
-    if (status === "held" && expiresAt !== undefined && expiresAt <= now) {
-      statusByTicketId[ticketId] = "available";
+    if (status === SeatStatus.Held && expiresAt !== undefined && expiresAt <= now) {
+      statusByTicketId[ticketId] = SeatStatus.Available;
       delete expiresAtByTicketId[ticketId];
     }
   }
@@ -166,7 +174,7 @@ function applyLiveStatuses(
   const gaTicketIds = new Set(initialPlan.ga.ticketIds);
   const available: SeatPlan["available"] = { vip: 0, front: 0, ga: 0 };
   for (const [ticketId, status] of Object.entries(statusByTicketId)) {
-    if (status !== "available") continue;
+    if (status !== SeatStatus.Available) continue;
     const seat = seatsById[ticketId];
     if (seat) available[seat.tier] += 1;
     else if (gaTicketIds.has(ticketId)) available.ga += 1;

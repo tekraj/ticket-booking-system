@@ -1,6 +1,6 @@
 import { text, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { SEAT_HISTORY_ACTIONS } from "../../constants/seat-history";
-import { id, restrict, timestamps, timestamptz } from "../columns";
+import { SeatHistoryAction } from "../../constants/seat-history";
+import { enumValues, id, restrict, timestamps, timestamptz } from "../columns";
 import { bookings } from "../bookings/table";
 import { events } from "../events/table";
 import { payments } from "../payments/table";
@@ -13,7 +13,7 @@ export const seatHistoryColumns = {
     .references((): AnyPgColumn => events.id, restrict),
   bookingId: uuid("booking_id").references((): AnyPgColumn => bookings.id, restrict),
   ticketId: uuid("ticket_id").references((): AnyPgColumn => tickets.id, restrict),
-  action: text("action", { enum: SEAT_HISTORY_ACTIONS }).notNull(),
+  action: text("action", { enum: enumValues(SeatHistoryAction) }).notNull(),
   reason: text("reason"),
   actor: text("actor").notNull(),
   expiresAt: timestamptz("expires_at"),

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { desc, isNull } from "drizzle-orm";
 import { primary, events } from "@dhoomdhaam/db";
-import type { AdminEventSummary } from "@dhoomdhaam/types";
+import { TicketStatus } from "@dhoomdhaam/types";
 import { env } from "@api-gateway/env.js";
 import type { AdminUser } from "@api-gateway/types/admin";
 
@@ -29,7 +29,7 @@ export function getAdminUser(authorization: string | undefined): AdminUser | nul
   return { username: env.ADMIN_USERNAME };
 }
 
-export async function listAdminEvents(): Promise<AdminEventSummary[]> {
+export async function listAdminEvents() {
   const records = await primary.query.events.findMany({
     where: isNull(events.deletedAt),
     orderBy: [desc(events.createdAt)],
@@ -50,8 +50,9 @@ export async function listAdminEvents(): Promise<AdminEventSummary[]> {
       venue: event.venue.name,
       city: event.venue.city.name,
       capacity: tiers.reduce((total, tier) => total + (tier.capacity ?? 0), 0),
-      sold: event.tickets.filter((ticket) => ticket.status === "SOLD" && ticket.deletedAt === null)
-        .length,
+      sold: event.tickets.filter(
+        (ticket) => ticket.status === TicketStatus.Sold && ticket.deletedAt === null,
+      ).length,
       tiers: tiers.map((tier) => ({
         name: tier.name,
         priceCents: tier.priceCents,

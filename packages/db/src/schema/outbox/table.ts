@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, index, pgTable, uniqueIndex } from "drizzle-orm/pg-core";
-import { SHARD_OUTBOX_JOBS } from "../../constants/outbox";
+import { ShardOutboxJob } from "../../constants/outbox";
 import { oneOf } from "../columns";
 import { outboxColumns } from "./columns";
 
@@ -9,5 +9,5 @@ export const outbox = pgTable("outbox", outboxColumns, (t) => [
   index("outbox_unsent_idx")
     .on(t.createdAt)
     .where(sql`${t.sentAt} is null`),
-  check("outbox_job_check", oneOf(t.job, SHARD_OUTBOX_JOBS)),
+  check("outbox_job_check", oneOf(t.job, Object.values(ShardOutboxJob))),
 ]);

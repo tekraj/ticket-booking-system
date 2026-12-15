@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { EventCard } from "@web/components/EventCard";
 import { Pagination } from "@web/components/Pagination";
 import { EVENTS_PAGE_SIZE } from "@dhoomdhaam/types";
-import { TIER_IDS, TIERS } from "@web/lib/tiers";
+import { TierId, TIERS } from "@web/lib/tiers";
 
 const route = getRouteApi("/");
 
@@ -74,7 +74,7 @@ function Hero() {
           minutes while you pay, and every ticket is sold exactly once.
         </p>
         <ul className="mt-6 flex flex-wrap gap-2 text-sm">
-          {TIER_IDS.map((tier) => (
+          {Object.values(TierId).map((tier) => (
             <li
               key={tier}
               className="flex items-center gap-2 rounded-full border border-stone-200 bg-white px-3 py-1.5"

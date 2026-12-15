@@ -2,16 +2,17 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { catalogPrimary, users, type NewUser } from "@dhoomdhaam/db";
-import type { WebUser, WebUserLoginResult } from "@dhoomdhaam/types";
 import { z } from "zod";
+import { UserRole } from "@dhoomdhaam/types";
 import { env } from "@api-gateway/env.js";
+import type { WebUser } from "@api-gateway/types/web-user";
 
 const WEB_USER_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
 const webUserClaimsSchema = z.object({
   sub: z.string().uuid(),
   name: z.string(),
   email: z.email(),
-  role: z.literal("USER"),
+  role: z.literal(UserRole.User),
   iat: z.number().int().positive(),
   exp: z.number().int().positive(),
   iatMs: z.number().int().positive(),
@@ -111,14 +112,14 @@ export async function getWebUser(authorization: string | undefined): Promise<Web
     .from(users)
     .where(and(eq(users.id, claims.sub), isNull(users.deletedAt)))
     .limit(1);
-  if (!user || user.role !== "USER" || user.tokensValidAfter.getTime() >= claims.iatMs) {
+  if (!user || user.role !== UserRole.User || user.tokensValidAfter.getTime() >= claims.iatMs) {
     return null;
   }
 
   return { id: claims.sub, name: claims.name, email: claims.email, role: claims.role };
 }
 
-export async function loginWebUser(name: string): Promise<WebUserLoginResult> {
+export async function loginWebUser(name: string) {
   const normalizedName = name.trim().replace(/\s+/g, " ");
   const email = `${toUsername(normalizedName)}@dhoomdhaam.com`;
 
@@ -135,16 +136,16 @@ export async function loginWebUser(name: string): Promise<WebUserLoginResult> {
       .where(and(eq(users.email, email), isNull(users.deletedAt)))
       .limit(1);
     if (existing) {
-      if (existing.role !== "USER") {
+      if (existing.role !== UserRole.User) {
         throw new TRPCError({
           code: "CONFLICT",
           message: "That name is already associated with a different account",
         });
       }
-      return { ...existing, role: "USER" as const };
+      return { ...existing, role: UserRole.User };
     }
 
-    const newUser: NewUser = { email, name: normalizedName, role: "USER" };
+    const newUser: NewUser = { email, name: normalizedName, role: UserRole.User };
     const [created] = await tx.insert(users).values(newUser).onConflictDoNothing().returning({
       id: users.id,
       name: users.name,
@@ -152,7 +153,7 @@ export async function loginWebUser(name: string): Promise<WebUserLoginResult> {
       role: users.role,
       tokensValidAfter: users.tokensValidAfter,
     });
-    if (created) return { ...created, role: "USER" as const };
+    if (created) return { ...created, role: UserRole.User };
 
     const [raced] = await tx
       .select({
@@ -166,20 +167,20 @@ export async function loginWebUser(name: string): Promise<WebUserLoginResult> {
       .where(and(eq(users.email, email), isNull(users.deletedAt)))
       .limit(1);
     if (!raced) throw new Error("Unable to create the web user record");
-    if (raced.role !== "USER") {
+    if (raced.role !== UserRole.User) {
       throw new TRPCError({
         code: "CONFLICT",
         message: "That name is already associated with a different account",
       });
     }
-    return { ...raced, role: "USER" as const };
+    return { ...raced, role: UserRole.User };
   });
 
   const webUser: WebUser = {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: "USER",
+    role: UserRole.User,
   };
   return { user: webUser, token: signWebUserToken(webUser, user.tokensValidAfter) };
 }

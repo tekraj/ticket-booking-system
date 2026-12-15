@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { publishRedisStreamEvent } from "@dhoomdhaam/event-manager/redis/stream-publisher";
+import type { HoldStatus } from "@dhoomdhaam/types";
 import { CONNECTION_TOKEN_TTL_SECONDS } from "@api-gateway/constants/realtime";
 import { env } from "@api-gateway/env.js";
 
@@ -47,7 +48,7 @@ export async function publish<TData>(channel: string, data: TData): Promise<stri
 export async function publishSeatChange(
   eventId: string,
   ticketIds: string[],
-  status: "held" | "sold" | "available",
+  status: HoldStatus,
   expiresAtMs?: number,
 ): Promise<string> {
   return publish(`seats:${eventId}`, {

@@ -26,7 +26,8 @@ import {
   venues,
 } from "./schema/tables.js";
 import { catalogPrimary, primary } from "./client.js";
-import type { CreateEventInput, CreatedEvent } from "@dhoomdhaam/types";
+import { EventStatus, PerformerRole, SeatMapSectionKind, SeatMapStatus } from "@dhoomdhaam/types";
+import type { CreateEventInput, CreatedEvent } from "./event-write.types.js";
 import {
   EVENT_ID_RANDOM_BYTES,
   EVENT_INSERT_BATCH_SIZE,
@@ -189,7 +190,7 @@ async function createCatalogRows(input: CreateEventInput): Promise<CatalogRows> 
       .values({
         venueId: venue.id,
         name: `${input.title} (${shortId})`,
-        status: "PUBLISHED",
+        status: SeatMapStatus.Published,
         width: 1000,
         height: 800,
         capacity: totalCapacity,
@@ -201,7 +202,7 @@ async function createCatalogRows(input: CreateEventInput): Promise<CatalogRows> 
     const sectionDefinitions = [
       {
         name: "VIP",
-        kind: "SEATED" as const,
+        kind: SeatMapSectionKind.Seated,
         capacity: null,
         sortOrder: 1,
         outline: [
@@ -213,7 +214,7 @@ async function createCatalogRows(input: CreateEventInput): Promise<CatalogRows> 
       },
       {
         name: "Front Row",
-        kind: "SEATED" as const,
+        kind: SeatMapSectionKind.Seated,
         capacity: null,
         sortOrder: 2,
         outline: [
@@ -225,7 +226,7 @@ async function createCatalogRows(input: CreateEventInput): Promise<CatalogRows> 
       },
       {
         name: "General Admission",
-        kind: "STANDING" as const,
+        kind: SeatMapSectionKind.Standing,
         capacity: input.tiers.ga.capacity,
         sortOrder: 3,
         outline: [
@@ -300,7 +301,7 @@ export async function createCatalogEvent(
       seatMapId: catalog.seatMap.id,
       startsAt,
       ...(input.endsAt === undefined ? {} : { endsAt: new Date(input.endsAt) }),
-      status: "PUBLISHED",
+      status: EventStatus.Published,
       onSaleAt: new Date(),
       publishedAt: new Date(),
     };
@@ -354,7 +355,7 @@ export async function createCatalogEvent(
       eventId: event.id,
       performerId: catalog.performer.id,
       billingOrder: 1,
-      role: "HEADLINER",
+      role: PerformerRole.Headliner,
     });
 
     const ticketRows: NewTicket[] = [

@@ -1,17 +1,21 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { db, events } from "@dhoomdhaam/db";
-import {
-  EVENTS_PAGE_SIZE,
-  type EventDetails,
-  type EventSummary,
-  type ListEventsInput,
-  type Seat,
-  type SeatStatus,
-  type TierId,
-} from "@dhoomdhaam/types";
-import { getHold, getTicketHoldStates } from "@api-gateway/services/holds";
+import { EventStatus, EVENTS_PAGE_SIZE, SeatStatus, TicketStatus, TierId } from "@dhoomdhaam/types";
+import type { ListEventsInput } from "@api-gateway/api/event/schemas";
+import { HoldService } from "@api-gateway/services/holds";
 import { ticketStatus, tierId } from "@api-gateway/utils/event-utils";
+
+const holdService = new HoldService();
+
+type SeatedTierId = TierId.Vip | TierId.Front;
+type Seat = {
+  id: string;
+  tier: SeatedTierId;
+  row: string;
+  number: number;
+  status: SeatStatus;
+};
 
 function normalizeText(value: string): string {
   return value.trim().toLocaleLowerCase();
@@ -19,7 +23,7 @@ function normalizeText(value: string): string {
 
 async function loadPublishedEvents() {
   return db.query.events.findMany({
-    where: and(eq(events.status, "PUBLISHED"), isNull(events.deletedAt)),
+    where: and(eq(events.status, EventStatus.Published), isNull(events.deletedAt)),
     orderBy: [desc(events.publishedAt), asc(events.startsAt)],
     with: {
       venue: { with: { city: { with: { country: true } } } },
@@ -31,14 +35,22 @@ async function loadPublishedEvents() {
   });
 }
 
-function summary(event: Awaited<ReturnType<typeof loadPublishedEvents>>[number]): EventSummary {
-  const available: Record<TierId, number> = { vip: 0, front: 0, ga: 0 };
+function summary(event: Awaited<ReturnType<typeof loadPublishedEvents>>[number]) {
+  const available: Record<TierId, number> = {
+    [TierId.Vip]: 0,
+    [TierId.Front]: 0,
+    [TierId.Ga]: 0,
+  };
   for (const ticket of event.tickets) {
-    if (ticket.deletedAt !== null || ticket.status !== "AVAILABLE") continue;
-    const tier = ticket.tier ? tierId(ticket.tier.name) : "ga";
+    if (ticket.deletedAt !== null || ticket.status !== TicketStatus.Available) continue;
+    const tier = ticket.tier ? tierId(ticket.tier.name) : TierId.Ga;
     available[tier] += 1;
   }
-  const prices: Record<TierId, number> = { vip: 0, front: 0, ga: 0 };
+  const prices: Record<TierId, number> = {
+    [TierId.Vip]: 0,
+    [TierId.Front]: 0,
+    [TierId.Ga]: 0,
+  };
   for (const tier of event.tiers) {
     if (tier.deletedAt !== null) continue;
     prices[tierId(tier.name)] = tier.priceCents / 100;
@@ -70,19 +82,23 @@ function summary(event: Awaited<ReturnType<typeof loadPublishedEvents>>[number])
   };
 }
 
-export async function getEventDetails(eventId: string): Promise<EventDetails> {
+export async function getEventDetails(eventId: string) {
   const allEvents = await loadPublishedEvents();
   const event = allEvents.find((item) => item.id === eventId);
   if (!event) throw new TRPCError({ code: "NOT_FOUND", message: "Event not found" });
 
   const tickets = event.tickets.filter((ticket) => ticket.deletedAt === null);
   const ticketIds = tickets.map((ticket) => ticket.id);
-  const holdValues = await getTicketHoldStates(event.id, ticketIds);
+  const holdValues = await holdService.getTicketHoldStates(event.id, ticketIds);
   const holds = new Map<string, number>();
   const holdIds = [
-    ...new Set(holdValues.filter((value): value is string => value !== null && value !== "SOLD")),
+    ...new Set(
+      holdValues.filter((value): value is string => value !== null && value !== TicketStatus.Sold),
+    ),
   ];
-  const holdRecords = await Promise.all(holdIds.map((holdId) => getHold(event.id, holdId)));
+  const holdRecords = await Promise.all(
+    holdIds.map((holdId) => holdService.getHold(event.id, holdId)),
+  );
   for (const hold of holdRecords) {
     if (!hold) continue;
     for (const ticketId of hold.ticketIds) holds.set(ticketId, hold.expiresAtMs);
@@ -91,7 +107,7 @@ export async function getEventDetails(eventId: string): Promise<EventDetails> {
   const statusByTicketId: Record<string, SeatStatus> = {};
   const expiresAtByTicketId: Record<string, number> = {};
   const seatsById: Record<string, Seat> = {};
-  const rowsByTier = new Map<"vip" | "front", Map<string, Seat[]>>();
+  const rowsByTier = new Map<SeatedTierId, Map<string, Seat[]>>();
   const gaTicketIds: string[] = [];
   const ticketsById = new Map(tickets.map((ticket) => [ticket.id, ticket]));
 
@@ -108,7 +124,7 @@ export async function getEventDetails(eventId: string): Promise<EventDetails> {
       continue;
     }
     const sectionTier = tierId(ticket.tier.name);
-    if (sectionTier === "ga") continue;
+    if (sectionTier === TierId.Ga) continue;
     const seat = {
       id: ticket.id,
       tier: sectionTier,
@@ -127,7 +143,7 @@ export async function getEventDetails(eventId: string): Promise<EventDetails> {
     rows.set(seat.row, row);
   }
 
-  const sections = (["vip", "front"] as const)
+  const sections = ([TierId.Vip, TierId.Front] as const)
     .filter((tier) => (rowsByTier.get(tier)?.size ?? 0) > 0)
     .map((tier) => ({
       tier,
@@ -139,13 +155,21 @@ export async function getEventDetails(eventId: string): Promise<EventDetails> {
         })),
     }));
 
-  const available: Record<TierId, number> = { vip: 0, front: 0, ga: 0 };
+  const available: Record<TierId, number> = {
+    [TierId.Vip]: 0,
+    [TierId.Front]: 0,
+    [TierId.Ga]: 0,
+  };
   for (const [ticketId, status] of Object.entries(statusByTicketId)) {
-    if (status !== "available") continue;
+    if (status !== SeatStatus.Available) continue;
     const ticket = ticketsById.get(ticketId);
     if (ticket?.tier) available[tierId(ticket.tier.name)] += 1;
   }
-  const prices: Record<TierId, number> = { vip: 0, front: 0, ga: 0 };
+  const prices: Record<TierId, number> = {
+    [TierId.Vip]: 0,
+    [TierId.Front]: 0,
+    [TierId.Ga]: 0,
+  };
   for (const tier of event.tiers) {
     if (tier.deletedAt === null) prices[tierId(tier.name)] = tier.priceCents / 100;
   }
@@ -167,7 +191,7 @@ export async function getEventDetails(eventId: string): Promise<EventDetails> {
         capacity:
           event.tiers.find((tier) => tier.name === "General Admission")?.capacity ??
           gaTicketIds.length,
-        remaining: available.ga,
+        remaining: available[TierId.Ga],
         ticketIds: gaTicketIds,
       },
       available,
