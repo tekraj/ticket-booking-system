@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Status** | Draft v2.7 for discussion · 2026-12-14 |
-| **Store** | PostgreSQL 18: Aurora PostgreSQL 18.6.2 in production, `postgres:18.6` locally; Drizzle ORM in `packages/db`, with dedicated clients: `catalogDB` (Catalog database), `identityDB` (Identity database), and `db` (regional write shard via RDS Proxy) |
-| **Scope** | Places and venues, seat maps and the admin tools that build them, the catalog, users, bookings, payments, seat history and the outbox; the four kinds of database (Catalog database, Identity database, regional write shards, and regional read databases with multiple Serverless v2 read instances), which one holds each table, and how rows reach the others via Debezium + Amazon MSK. Redis, SQS, S3 and Centrifugo state are listed only to show what is *not* in the database; Redis itself is designed in [REDIS-DESIGN.md](../redis/REDIS-DESIGN.md) |
+| **Status** | Draft v2.8 for discussion · 2026-12-15, for architecture blueprint v1.6 |
+| **Store** | PostgreSQL 18: Aurora PostgreSQL 18.6.2 in production, `postgres:18.6` locally; Drizzle ORM in `packages/db`, with one client per database: `catalogDB` (Catalog database), `identityDB` (Identity database), and `db` (regional write shard via RDS Proxy) |
+| **Scope** | Places and venues, seat maps and the admin tools that build them, the catalog, users, bookings, payments, seat history and the outbox; the four kinds of database (Catalog database, Identity database, regional write shards, and regional read databases with 1 provisioned and 1 Serverless v2 reader), which one holds each table, and how rows reach the others via Debezium + Amazon MSK. Redis, SQS, S3 and Centrifugo state are listed only to show what is *not* in the database; Redis itself is designed in [REDIS-DESIGN.md](../redis/REDIS-DESIGN.md) |
 
 **Contents:** [1. Principles](#1-principles) · [2. What lives where](#2-what-lives-where) · [3. The databases](#3-the-databases) · [4. Key decisions](#4-key-decisions) · [5. Entities](#5-entities) · [6. Data flow](#6-data-flow) · [7. Admin: building a seat plan](#7-admin-building-a-seat-plan) · [8. Schema](#8-schema) · [9. How the schema enforces the rules](#9-how-the-schema-enforces-the-rules) · [10. Open questions](#10-open-questions) · [11. Build order](#11-build-order)
 
@@ -22,7 +22,7 @@
 6. **Users live in their own Identity database, isolated from Catalog.** A user is written once in the Identity database and read locally at sign-in from each region's read-only copy; write shards store only `user_id` (from the signed session token) and buyer snapshot fields, with no cross-database foreign key (§3.7).
 7. **Integer cents, UTC times, UUIDv7 keys.** Keys never collide across regional shards, so all three shards merge into one regional read database as they are. Prices are recorded with the hold at Reserve and copied onto the booking at checkout, so a later price change never alters a booking.
 8. **A hold reaches the database only when its fan pays.** Until then it lives in the cell's Redis. Checkout, the first Pay, writes it as a booking in `HELD` with the hold's id.
-9. **One write shard per region; buffered CDC into multi-reader read databases.** Dhoomdhaam is read-heavy. Each region (`us`, `eu`, `ap`) runs **one** write shard fronted by RDS Proxy, and one read database scaled with **multiple Aurora Serverless v2 read instances**. All shards, Catalog, and public user profiles flow into every regional read database through **Debezium and Amazon MSK (Kafka)**, preventing slow-subscriber WAL bloat and post-failover `INITIAL SYNC` storms (§3).
+9. **One write shard per region; buffered CDC into hybrid read databases.** Dhoomdhaam is read-heavy. Each region (`us`, `eu`, `ap`) runs **one** write shard fronted by RDS Proxy, and one read database with **1 provisioned reader and 1 Aurora Serverless v2 reader** behind a single Reader Endpoint. All shards, Catalog, and public user profiles flow into every regional read database through **Debezium and Amazon MSK (Kafka)**, preventing slow-subscriber WAL bloat and post-failover `INITIAL SYNC` storms (§3).
 
 ---
 
@@ -30,7 +30,7 @@
 
 | Data | Store | Why not the database |
 |---|---|---|
-| Places, venues, seat maps, genres, performers, users, events, tickets, bookings, payments, seat history, outbox | **PostgreSQL**, four kinds of database (§3): writes go to the Catalog DB, Identity DB, or the event's regional write shard; reads go to the region's read database (multiple Serverless v2 read instances; locally, one primary and its replica) | — |
+| Places, venues, seat maps, genres, performers, users, events, tickets, bookings, payments, seat history, outbox | **PostgreSQL**, four kinds of database (§3): writes go to the Catalog DB, Identity DB, or the event's regional write shard; reads go to the region's read database (1 provisioned + 1 Serverless v2 reader; locally, one primary and its replica) | — |
 | Venue, event and performer images | S3 (locally MinIO); the database keeps each object's key | Large files; served from the CDN |
 | The fan's seat-map layout for a published event | Built from the database at publish; cached at the edge by version | Fixed once the event is published, so it can be cached for long |
 | Holds not yet paid for: each hold's fan, tickets, prices and expiry; its seats; GA pools; the index of holds by expiry | Cell's Redis (2-region Global Datastore: active + failover region) | Settles races in ~1 ms and keeps Reserve off the database; rebuilt from `tickets` and `bookings`, except holds that never reached Pay |
@@ -46,11 +46,11 @@
 
 ## 3. The databases
 
-Locally, one Postgres server holds the Catalog, Identity, and regional write shard databases, with a streaming replica for reads. In production, writes are **sharded by region** (1 cell per region: `us`, `eu`, `ap`) and **every region reads everything** through multiple Aurora Serverless v2 read instances ([README §3.2](../../README.md#32-cells-write-shards-and-read-databases)).
+Locally, one Postgres server holds the Catalog, Identity, and regional write shard databases, with a streaming replica for reads. In production, writes are **sharded by region** (1 cell per region: `us`, `eu`, `ap`) and **every region reads everything** through its read database, 1 provisioned reader and 1 Aurora Serverless v2 reader behind one Reader Endpoint ([README §3.2](../../README.md#32-cells-write-shards-and-read-databases)).
 
 ```mermaid
 flowchart LR
-  CS["catalog-service<br/>(admin panel)"]
+  CS["api-gateway<br/>(admin catalog)"]
   ID["identity-service"]
   BS["payment-service<br/>worker-service"]
   CAT[("Catalog database<br/>one writer, us-east-1")]
@@ -58,7 +58,7 @@ flowchart LR
   IDC[("Identity copies<br/>read-only, every region")]
   SH[("Write shards<br/>1 per region: us, eu, ap<br/>(via RDS Proxy)")]
   MSK(["Amazon MSK (Kafka)<br/>+ Debezium CDC<br/>(capped WAL slots)"])
-  RD[("Read databases<br/>1 per region, multiple<br/>Serverless v2 readers")]
+  RD[("Read databases<br/>1 per region: 1 provisioned +<br/>1 Serverless v2 reader")]
   CS -->|"places, venues, seat maps,<br/>genres, performers"| CAT
   ID -->|"sign-ups, profile and<br/>password changes"| IDB
   IDB -->|"Aurora Global Database"| IDC
@@ -75,13 +75,13 @@ flowchart LR
 
 | Database | How many | Holds | Written by |
 |---|---|---|---|
-| **Catalog database**: global venue and event reference data | One writer in `us-east-1`, with readers there and read-only copies in `eu-central-1` (failover) and `ap-south-1` (Aurora Global Database) | `countries`, `cities`, `venues`, `venue_images`, `seat_maps`, `seat_map_sections`, `seat_map_seats`, `genres`, `performers`, and an `outbox` for copy jobs | `catalog-service`, from the admin panel |
+| **Catalog database**: global venue and event reference data | One writer in `us-east-1`, with readers there and read-only copies in `eu-central-1` (failover) and `ap-south-1` (Aurora Global Database) | `countries`, `cities`, `venues`, `venue_images`, `seat_maps`, `seat_map_sections`, `seat_map_seats`, `genres`, `performers`, and an `outbox` for copy jobs | `api-gateway` (admin catalog), from the admin panel |
 | **Identity database**: global user accounts, isolated from Catalog | One writer in `us-east-1`, with readers there and read-only copies in `eu-central-1` (failover) and `ap-south-1` (Aurora Global Database) | `users`, `user_credentials` | `identity-service` (sign-up, profile and password changes) |
-| **Write shard**: the single booking database of one region | **One per region**: three (`us`, `eu`, `ap`), each fronted by **RDS Proxy** | Its region's `events`, `event_performers`, `event_images`, `event_tiers`, `tickets`, `bookings`, `booking_items`, `payments`, `payment_provider_events`, `seat_history` and `outbox`. Also copies of the catalog rows its events use (§3.3) | `catalog-service` (event setup); `payment-service` and `worker-service` (checkout, sales, expiry), in the region's active cell |
-| **Read database**: unified global read store | **One per region** (three), each backed by **multiple Aurora Serverless v2 read instances** (scaling up to 15 readers over 3 AZs) | Every table of the Catalog DB, public `users` from Identity DB, and all three write shards, merged via MSK (§3.4) | Amazon MSK CDC sink only; read-only to the app |
+| **Write shard**: the single booking database of one region | **One per region**: three (`us`, `eu`, `ap`), each fronted by **RDS Proxy** | Its region's `events`, `event_performers`, `event_images`, `event_tiers`, `tickets`, `bookings`, `booking_items`, `payments`, `payment_provider_events`, `seat_history` and `outbox`. Also copies of the catalog rows its events use (§3.3) | `api-gateway` (event setup, from the admin panel); `payment-service` and `worker-service` (checkout, sales, expiry), in the region's active cell |
+| **Read database**: unified global read store | **One per region** (three): an Aurora cluster whose writer takes only the MSK sink's writes, with **1 provisioned reader** (steady baseline, warm cache) and **1 Serverless v2 reader** (capacity follows traffic, raised before scheduled on-sales) behind one Reader Endpoint | Every table of the Catalog DB, public `users` from Identity DB, and all three write shards, merged via MSK (§3.4) | Amazon MSK CDC sink only; read-only to the app |
 
 - **Failover copies & 100 ms LSN poller.** Each regional write shard, the Catalog DB, and the Identity DB has one failover copy in its failover region (Aurora Global Database), under a second behind. **Failover copies serve zero application queries.** Instead, a lightweight 100 ms background LSN poller on each active write shard reads `aurora_global_db_status` and releases pending payment confirmations once their commit LSN is durable in the failover copy ([README §3.3](../../README.md#33-zones-regions-and-failover)).
-- **Who reads which.** Every browse query in a region reads its read database (multiple Serverless v2 readers). Writers read only their own database: `catalog-service` reads Catalog DB; checkout, Pay, webhooks and expiry read the event's regional write shard via RDS Proxy; `identity-service` reads `users` and `user_credentials` at sign-in from its region's copy of the Identity DB.
+- **Who reads which.** Every browse query in a region reads its read database, through its Reader Endpoint. Writers read only their own database: the api-gateway's admin catalog operations read the Catalog DB; checkout, Pay, webhooks and expiry read the event's regional write shard via RDS Proxy; `identity-service` reads `users` and `user_credentials` at sign-in from its region's copy of the Identity DB.
 
 ### 3.2 Catalog and Identity are unsharded, separate databases
 
@@ -91,7 +91,7 @@ flowchart LR
 
 ### 3.3 An event lives in its regional shard, with copies of what it uses
 
-The Catalog database holds no events. When an admin sets up an event, `catalog-service` places it in the regional write shard named by the venue's country (`countries.home_region`: `us`, `eu`, or `ap`) and writes the event, performers, images, tiers, and generated tickets there.
+The Catalog database holds no events. When an admin sets up an event, the api-gateway places it in the regional write shard named by the venue's country (`countries.home_region`: `us`, `eu`, or `ap`) and writes the event, performers, images, tiers, and generated tickets there.
 
 Each catalog row the event uses is **copied into the regional shard** in the transaction that stores the admin's choice, if the shard doesn't have it yet:
 
@@ -118,7 +118,7 @@ flowchart LR
   US[("Write shard: us<br/>(1 slot, capped WAL)")] --> MSK
   EU[("Write shard: eu<br/>(1 slot, capped WAL)")] --> MSK
   AP[("Write shard: ap<br/>(1 slot, capped WAL)")] --> MSK
-  MSK(["Amazon MSK (Kafka)<br/>MirrorMaker 2 across regions"]) --> RD["Read DB in us-east-1<br/>(multiple Serverless v2 readers)<br/>eu-central-1 and ap-south-1<br/>consume the same topics"]
+  MSK(["Amazon MSK (Kafka)<br/>MirrorMaker 2 across regions"]) --> RD["Read DB in us-east-1<br/>(1 provisioned + 1 Serverless v2 reader)<br/>eu-central-1 and ap-south-1<br/>consume the same topics"]
 ```
 
 - **Zero writer backpressure:** Every writer sets `max_slot_wal_keep_size` strictly and maintains only **one** local Debezium slot. If a regional read database stalls, MSK buffers the events for up to 7 days—the write shard's disk and IOPS are never affected.
@@ -134,7 +134,7 @@ PostgreSQL can't join or point a foreign key across separate Aurora clusters. So
 
 | Query | Runs on | Catalog / User rows come from |
 |---|---|---|
-| Browse, search, event page, counts, my bookings, reports | The region's read database (multiple Serverless v2 readers) | Buffered CDC from Catalog DB, Identity DB (`users`), and all 3 write shards |
+| Browse, search, event page, counts, my bookings, reports | The region's read database (one Reader Endpoint) | Buffered CDC from Catalog DB, Identity DB (`users`), and all 3 write shards |
 | Admin edits to places, venues, seat maps, genres, performers | Catalog database | It owns them |
 | Event setup, checkout, Pay, webhooks, expiry | The event's regional write shard (via RDS Proxy) | The shard's catalog copies |
 | Sign-in | The region's copy of the Identity database | It holds every user and password hash |
@@ -153,9 +153,9 @@ Every row is written in exactly one database. Every other copy is read-only, kee
 
 | Copy | Of | Written by | Why |
 |---|---|---|---|
-| Catalog rows in a regional shard | Only what that region's events use | `catalog-service` | Local foreign keys, and a booking path that never leaves the shard |
+| Catalog rows in a regional shard | Only what that region's events use | `api-gateway` (admin catalog) | Local foreign keys, and a booking path that never leaves the shard |
 | Buyer's name and e-mail on a booking | The user's row | Checkout, from the session token | Tickets are sent with no cross-region lookup; the booking keeps who bought it |
-| Each region's read database | All 3 shards, Catalog DB, and `users` | Amazon MSK CDC sink | Every region reads everything locally across multiple Serverless v2 readers |
+| Each region's read database | All 3 shards, Catalog DB, and `users` | Amazon MSK CDC sink | Every region reads everything locally, through one Reader Endpoint |
 | Failover copy | Each regional shard, Catalog DB, Identity DB | Aurora Global Database | Promoted if its region is lost; serves zero app queries |
 | Identity copy in each region | Whole Identity DB (including `user_credentials`) | Aurora Global Database | Sign-in reads locally in `< 5 ms` |
 | Price on the booking | The tier's price at Reserve | Checkout | Frozen on purpose: a later price change never alters a booking |
@@ -169,7 +169,7 @@ Dhoomdhaam runs its own `identity-service` in every region backed by the dedicat
 | **Sign-up** | Identity database writer, in `us-east-1` | One transaction writes `users` and `user_credentials`. Unique keys on e-mail and phone reject duplicates globally. The response carries the signed session token so the fan is logged in immediately without waiting for replication. Mega on-sales use pre-registration and a rate-limited sign-up queue |
 | **Every region has the user** | Regional Identity DB copy, and regional read database | The Aurora Global Database copy holds every user and password hash under a second behind. The read database receives `users` (never `user_credentials`) via MSK for joins and "my bookings" |
 | **Sign-in** | The region the fan is in | `identity-service` reads the user and password hash from the region's Identity DB copy and signs a short-lived ES256 session token with the region's replica of a multi-region KMS key |
-| **Every request** | Every `api-gateway` and `read-gateway` | Checks the token's signature locally with the public key, taking `user_id` strictly from the token |
+| **Every request** | Every `api-gateway` | Checks the token's signature locally with the public key, taking `user_id` strictly from the token |
 | **Profile or password change** | Identity database writer | A password change also advances `tokens_valid_after`, invalidating older refresh tokens |
 | **Buying in another region** | The event's regional write shard | A Mumbai fan buys a New York ticket: the `us` shard writes the booking with `user_id`, name and e-mail from the token—zero cross-region DB calls |
 | **Nightly audit** | Each read database | Reports any bookings or payments whose `user_id` has no `users` row |
@@ -283,10 +283,10 @@ erDiagram
 
 | Group | Tables | Database | Written by |
 |---|---|---|---|
-| **Places & seat maps** | `countries`, `cities`, `venues`, `venue_images`, `seat_maps`, `seat_map_sections`, `seat_map_seats` | Catalog DB | `catalog-service` |
-| **Genres & performers** | `genres`, `performers` | Catalog DB | `catalog-service` |
+| **Places & seat maps** | `countries`, `cities`, `venues`, `venue_images`, `seat_maps`, `seat_map_sections`, `seat_map_seats` | Catalog DB | `api-gateway` (admin catalog) |
+| **Genres & performers** | `genres`, `performers` | Catalog DB | `api-gateway` (admin catalog) |
 | **Users** | `users`, `user_credentials` | Identity DB | `identity-service` |
-| **Events** | `events`, `event_performers`, `event_images`, `event_tiers`, `tickets` (generated) | Regional write shard | `catalog-service` |
+| **Events** | `events`, `event_performers`, `event_images`, `event_tiers`, `tickets` (generated) | Regional write shard | `api-gateway` (admin catalog) |
 | **Booking & payments** | `bookings`, `booking_items`, `tickets` (status), `payments`, `payment_provider_events` | Regional write shard | `payment-service`, `worker-service` |
 | **Records & jobs** | `seat_history`, `outbox` | Regional write shard (Catalog DB has its own `outbox`) | Every writer, in the same transaction |
 
@@ -330,7 +330,7 @@ Every write is **one transaction** in one database (Catalog DB, Identity DB, or 
 | 1b | **Edit catalog row** | The row | Catalog DB: the row + `outbox` (`COPY_TO_SHARDS`) | Copy job updates the 3 regional shards |
 | 2 | **Set up an event** | Published seat maps, `genres`, `performers` (Catalog DB) | Regional shard: catalog copies (§3.3); `events` (`DRAFT`), `event_performers`, `event_images`, `event_tiers`, generated `tickets` | — |
 | 3 | **Publish an event** | Every ticket has a tier | `events` → `PUBLISHED`, `event_tiers.capacity` | Layout cached by version; cell Redis loads GA pools & blocked seats |
-| 4 | **Browse** | `events`, `venues`, `cities`, `countries`, `genres`, headliners, tier counts (regional read DB — multiple Serverless v2 readers) | — | Edge cache 1 s |
+| 4 | **Browse** | `events`, `venues`, `cities`, `countries`, `genres`, headliners, tier counts (regional read DB, one Reader Endpoint) | — | Edge cache 1 s |
 | 5 | **Event page** | Layout (cached long) + status snapshot (regional seat-cache Redis) | — | App subscribes to `seats:<event>` |
 | 6 | **Reserve** | — | Nothing: one Redis script in the regional cell holds seats and appends "held" to the seat stream | 10-min delayed SQS timer; seat stream relayed to MSK |
 | 7 | **Pay start** | Hold (cell Redis); on retries, booking (row locked) + payments | First attempt: `bookings` (`HELD`) → `tickets` claimed → `booking_items` → `seat_history` → `payments` (`INITIATED`) + `active_payment_id` | Provider call (outside transaction) |
@@ -373,7 +373,7 @@ Every write is **one transaction** in one database (Catalog DB, Identity DB, or 
 
 | Read | Goes to | Why |
 |---|---|---|
-| Event list, event page, counts, my bookings, search, admin lists, reports | Regional read database (**multiple Aurora Serverless v2 read instances**) | Display only; ~1 s behind via MSK; all 3 shards in one DB |
+| Event list, event page, counts, my bookings, search, admin lists, reports | Regional read database (**1 provisioned + 1 Serverless v2 reader**, one Reader Endpoint) | Display only; ~1 s behind via MSK; all 3 shards in one DB |
 | Seat-map status snapshot, free count per tier | Regional seat-cache Redis (fed via MSK) | Includes unpaid holds; ~100–350 ms behind |
 | Reserve, and hold check at Pay | Primary of the event's regional cell Redis | Authoritative holds |
 | Checkout, Pay, webhooks, expiry | Regional write shard (via RDS Proxy) | Latest commit + row locks |
@@ -384,7 +384,7 @@ Every write is **one transaction** in one database (Catalog DB, Identity DB, or 
 
 ## 7. Admin: building a seat plan
 
-The admin panel (`apps/admin`) calls admin-only procedures on `catalog-service` (open only to `ADMIN` role), sharing one SVG seat-map component with `apps/web`.
+The admin panel (`apps/admin`) calls admin-only tRPC procedures on the `api-gateway` (open only to the `ADMIN` role), sharing one SVG seat-map component with `apps/web`.
 
 ### 7.1 Seat-map designer (per venue)
 
@@ -432,7 +432,7 @@ The admin panel (`apps/admin`) calls admin-only procedures on `catalog-service` 
 
 ### 8.2 Places (Catalog DB)
 
-- **`countries`**: `id` (PK), `iso_code` (`char(2)`, UQ), `name` (`text`), `home_region` (`text`: `us`, `eu`, `ap`; `local` locally).
+- **`countries`**: `id` (PK), `iso_code` (`char(2)`, UQ), `name` (`text`), `home_region` (`text`: `us`, `eu`, `ap`).
 - **`cities`**: `id` (PK), `country_id` (FK → `countries`), `name` (`text`), `region` (`text`, nullable), `time_zone` (`text` IANA). UQ (`country_id`, `region`, `name`) among live rows (`NULLS NOT DISTINCT`).
 
 ### 8.3 Venues (Catalog DB)
@@ -458,7 +458,7 @@ The admin panel (`apps/admin`) calls admin-only procedures on `catalog-service` 
 
 ### 8.7 Events and tickets (Regional write shard)
 
-- **`events`**: `id` (PK), `region` (`text`: `us`, `eu`, `ap`; carried in URLs), `slug` (UQ live), `title`, `description`, `genre_id` (FK), `venue_id` (FK), `seat_map_id` (FK), `starts_at`, `ends_at`, `doors_open_at`, `status` (`DRAFT`, `PUBLISHED`, `PAUSED`, `CANCELLED`, `ENDED`), `on_sale_at`, `published_at`, `max_tickets_per_fan` (default 8), `hold_minutes` (default 10), `cover_hue`. Indexes: (`status`, `published_at` desc), (`starts_at`), (`venue_id`), (`genre_id`).
+- **`events`**: `id` (PK), `cell` (`text`: `us`, `eu`, `ap`; carried in URLs), `slug` (UQ live), `title`, `description`, `genre_id` (FK), `venue_id` (FK), `seat_map_id` (FK), `starts_at`, `ends_at`, `doors_open_at`, `status` (`DRAFT`, `PUBLISHED`, `PAUSED`, `CANCELLED`, `ENDED`), `on_sale_at`, `published_at`, `max_tickets_per_fan` (default 8), `hold_minutes` (default 10), `cover_hue`. Indexes: (`status`, `published_at` desc), (`starts_at`), (`venue_id`), (`genre_id`).
 - **`event_performers`**: `id` (PK), `event_id` (FK), `performer_id` (FK), `billing_order`, `role` (`HEADLINER`, `SUPPORT`). UQ (`event_id`, `performer_id`) live.
 - **`event_tiers`**: `id` (PK), `event_id` (FK), `name` (UQ per event live), `description`, `color`, `price_cents` (CHECK ≥ 0), `currency`, `capacity`, `sort_order`.
 - **`tickets`**: `id` (PK), `event_id` (FK), `tier_id` (FK), `section_id` (FK), `seat_id` (FK, nullable for GA), `status` (`AVAILABLE`, `BLOCKED`, `HELD`, `SOLD`), `booking_id` (FK → `bookings`).
@@ -511,7 +511,7 @@ A ticket is free when `status = 'AVAILABLE'`, or `status = 'HELD'` by a booking 
 
 ### 9.3 Counts
 
-Counts per tier and "sold out" are queried from `tickets` on the regional read database (multiple Serverless v2 read instances) using the (`event_id`, `tier_id`, `status`) index and cached at CloudFront for 1 second. Live event-page free counts come from the regional seat-cache Redis.
+Counts per tier and "sold out" are queried from `tickets` on the regional read database (through its Reader Endpoint) using the (`event_id`, `tier_id`, `status`) index and cached at CloudFront for 1 second. Live event-page free counts come from the regional seat-cache Redis.
 
 ---
 
@@ -520,7 +520,7 @@ Counts per tier and "sold out" are queried from `tickets` on the regional read d
 | # | Question | Leaning |
 |---|---|---|
 | 1 | **Event URLs:** `/events/<region>/<slug>` (`us`, `eu`, `ap`)? | Yes (§4.4) |
-| 2 | **Admin panel:** separate `apps/admin`, or `/admin` inside `apps/web`? | Separate app: isolated bundle, auth, and deploy |
+| 2 | **Admin panel:** separate `apps/admin`, or `/admin` inside `apps/web`? | Separate app, served under `/admin/`: isolated bundle, auth, and deploy |
 | 3 | **Images locally:** MinIO in Compose, or nginx folder? | MinIO: identical S3 API to production |
 | 4 | **Coordinates:** plain columns or PostGIS? | Plain columns until "near me" radius search is needed |
 | 5 | **Price changes:** allowed after sales start? | No; `booking_items` freeze price either way |
@@ -528,7 +528,7 @@ Counts per tier and "sold out" are queried from `tickets` on the regional read d
 | 7 | **Contact form:** store messages or e-mail only? | Out of scope until `notification-service` exists |
 | 8 | **Partitioning** `seat_history`, `payments`, `bookings` by month | Defer until S3 archiving is built |
 | 9 | **Personal data residency:** `users` and buyer fields replicate globally (GDPR, India's DPDP Act) | Application-level column encryption using a KMS key per user's home region + keyed e-mail hash for sign-in lookups |
-| 10 | **Copies in shards:** written by `catalog-service` or subscribed via MSK? | `catalog-service`: shards hold only what their events use, and event setup never waits on async lag |
+| 10 | **Copies in shards:** written by the api-gateway's admin catalog operations or subscribed via MSK? | The api-gateway: shards hold only what their events use, and event setup never waits on async lag |
 
 ---
 

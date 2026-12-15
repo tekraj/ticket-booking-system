@@ -550,8 +550,6 @@ flowchart LR
 
 ---
 
-
-Migrations and seed data load automatically on startup.
 ## 11. Local Development
 
 ### Prerequisites and environment
@@ -604,12 +602,5 @@ The `migrate` service applies the database migrations and then seeds the demo ev
 
 ### Admin panel
 
-The admin panel is at http://localhost/admin/ in the full stack, and on port `ADMIN_PORT` (5000 in `.env.example`) when run with `pnpm dev`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from the root `.env`. The defaults are:
-
-| Setup | Username | Password |
-| --- | --- | --- |
-| `.env` copied from `.env.example` (both setups above) | `admin` | `replace-with-a-long-static-password` |
-| Full stack in Docker with no `.env` | `admin` | `dhoomdhaam-local-admin-password` |
-
-The password must be at least 12 characters
+The admin panel is at http://localhost/admin/ in the full stack, and on port `ADMIN_PORT` (5000 in `.env.example`) when run with `pnpm dev`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from the root `.env`. The default, both from `.env.example` and in the full stack with no `.env`, is `admin` / `dhoomdhaam-local-admin-password`. The password must be at least 12 characters.
 

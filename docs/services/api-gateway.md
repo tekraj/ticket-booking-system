@@ -1,14 +1,14 @@
 # api-gateway
 
-> The only public HTTP entry point of Dhoomdhaam. It answers every query from its region's read database, takes holds itself in the event's cell's Redis, and forwards payments and payment-provider webhooks to payment-service. Part of the [Dhoomdhaam architecture](../../README.md).
+> The only public HTTP entry point of Dhoomdhaam. It answers every query from its region's read database and seat-cache Redis, takes holds itself in the event's cell's Redis, runs the admin panel's catalog operations, and forwards payments and payment-provider webhooks to payment-service. Part of the [Dhoomdhaam architecture](../../README.md).
 
 | | |
 |---|---|
 | **Runs as** | Node.js + TypeScript, tRPC plus a few plain HTTPS routes; ≥ 3 stateless pods over 3 AZs on Amazon EKS, in every region |
 | **Public through** | Amazon CloudFront (with AWS WAF) → Application Load Balancer |
-| **Talks to** | Each cell's Redis: the primary, in the cell's active region, for holds, and the copy in its own region for snapshots and payment status ([Redis design](../redis/REDIS-DESIGN.md)); the regional rate-limit Redis; its region's read database (through RDS Proxy); [payment-service](payment-service.md), catalog-service, each cell's write lease (ARC). It never writes a database |
+| **Talks to** | The primary of each cell's Redis, in the cell's active region, for holds; its own region's seat-cache Redis, fed from Amazon MSK, for snapshots and payment status ([Redis design](../redis/REDIS-DESIGN.md)); the regional rate-limit Redis; its region's read database (one Reader Endpoint); for admin catalog operations, the Catalog database writer and the event's write shard (through RDS Proxy); [payment-service](payment-service.md), identity-service, each cell's write lease (ARC). It writes no booking or payment data |
 | **Background work** | After each hold, queues a timer message on SQS delayed to the hold's expiry; the [worker-service](worker-service.md) acts on it. If the message is lost, the worker-service's sweeper clears the hold within a minute |
-| **Publishes** | "Held" seat changes, appended to the event's seat stream by the hold script itself and pushed to fans by the [websocket-service](websocket-service.md) |
+| **Publishes** | "Held" seat changes, appended to the event's seat stream by the hold script itself, relayed through Amazon MSK and pushed to fans by the [websocket-service](websocket-service.md) |
 
 ---
 
@@ -16,13 +16,14 @@
 
 | Area | What the gateway does |
 |---|---|
-| **Authentication** | Verifies the fan's short-lived session token on every request (signed with a multi-region KMS key, so any region can check and renew it) |
+| **Authentication** | Verifies the fan's short-lived ES256 session token, issued by identity-service, on every request (signed with a multi-region KMS key, so any region can check it locally) |
 | **Protection** | Rate limits per user and per IP, the waiting room and its admission tokens, idempotency keys, and one action at a time per fan and event |
-| **Queries** | Answers every query from its region's read database, which holds every shard's data, and live seat status from its region's copy of the cell's Redis; public queries are also cached at the edge for one second |
+| **Queries** | Answers every query from its region's read database, which holds every shard's data, and live seat status from its region's seat-cache Redis; public queries are also cached at the edge for one second |
 | **Holds** | Takes holds itself, in the primary of the event's cell's Redis only: one script, which also appends "held" with the expiry time to the event's seat stream, and a timer message for the hold's expiry. A hold reaches the database only when its fan pays, through payment-service |
-| **Payments** | Forwards Pay requests and provider webhooks to payment-service, and answers payment status polls from its own region's copy of the cell's Redis. It holds no payment logic |
+| **Payments** | Forwards Pay requests and provider webhooks to payment-service, and answers payment status polls from its own region's seat-cache Redis. It holds no payment logic |
 | **Routing** | Takes holds and forwards payments only for cells whose write lease its region holds, and refuses a misrouted request with the correct region |
 | **WebSocket tokens** | Issues the short-lived connection token the app uses to connect to the [websocket-service](websocket-service.md) (Centrifugo), and publishes the public keys Centrifugo checks it with |
+| **Admin catalog** | Serves the admin panel, for the `ADMIN` role only: venues, seat maps, performers and genres in the Catalog database; events and tiers, assigned to the cell nearest the venue (`us`, `eu`, `ap`), with their tickets generated in that cell's write shard; blocking and releasing seats ([database design §7](../database/DATABASE-DESIGN.md#7-admin-building-a-seat-plan)) |
 
 ## 2. Interface
 
@@ -30,14 +31,15 @@
 |---|---|---|
 | tRPC queries | Event list and event page, seat status and per-tier counts, my bookings, waiting-room position | The fan's nearest region |
 | tRPC mutations | Reserve, Pay | The event's cell, in its active region |
-| tRPC query | Payment status, polled while a payment is confirming | The fan's nearest region, from its copy of the cell's Redis |
+| tRPC query | Payment status, polled while a payment is confirming | The fan's nearest region, from its seat-cache Redis |
+| tRPC admin queries and mutations | Venues, seat maps, events, tiers, publishing, blocking seats | The admin's nearest region; catalog writes go to the Catalog writer in `us-east-1`, event setup to the event's write shard |
 | Plain HTTPS routes | Provider webhooks (one route per provider), health checks | Any region; webhooks are stored in the region's inbox and forwarded to the payment's cell |
 
 ## 3. Request pipeline
 
 Every request passes the same steps, in order:
 
-1. **CloudFront:** AWS WAF and Bot Control, then edge routing: queries and payment-status polls go to the nearest region; Reserve and Pay go to the event's cell, named in the request path (for example `/events/us-1/…`), whose Route 53 name points at the cell's active region.
+1. **CloudFront:** AWS WAF and Bot Control, then edge routing: queries and payment-status polls go to the nearest region; Reserve and Pay go to the event's cell, named in the request path (for example `/events/us/…`), whose Route 53 name points at the cell's active region.
 2. **Authenticate** the token.
 3. **Rate limit** in Redis.
 4. **Write-lease check** for Reserve and Pay: this region must hold the event's cell's write lease, renewed every few seconds from ARC; a region that can't renew it stops writing.
@@ -47,7 +49,7 @@ Every request passes the same steps, in order:
 
 ## 4. Reserve flow
 
-Reserve is **authoritative in the event's cell**: reads are served in the fan's own region, but a hold is always taken in the primary of the event's cell's Redis; the copy in the fan's own region is read-only. Two fans on different continents therefore race in one place. Reserve writes no database: the hold lives in the cell's Redis until the fan pays.
+Reserve is **authoritative in the event's cell**: reads are served in the fan's own region, but a hold is always taken in the primary of the event's cell's Redis, which only the cell's active region can write. Two fans on different continents therefore race in one place. Reserve writes no database: the hold lives in the cell's Redis until the fan pays.
 
 ```mermaid
 sequenceDiagram
@@ -72,13 +74,13 @@ sequenceDiagram
 
 **In the gateway:**
 
-1. **Check.** The regional Redis checks the rate limit and requested seat keys before database reads. If some selected seats are held by another fan while other requested tickets remain available, it returns the held seat IDs and expiries for confirmation. If the entire requested selection is held, the request returns a `CONFLICT` instead. During an on-sale, the admission token is also checked.
+1. **Check.** The rate limit is checked, then the requested seat keys in the cell's Redis, before any other read. If some selected seats are held by another fan while other requested tickets remain available, it returns the held seat IDs and expiries for confirmation. If the entire requested selection is held, the request returns a `CONFLICT` instead. During an on-sale, the admission token is also checked.
 2. **Hold.** After confirmation, one atomic Redis script in the event's cell, about 2 ms:
    - claims the idempotency key: a repeat gets "in progress" or the hold already taken;
    - refuses a second active hold by the fan for this event, and more than 8 tickets counting those the fan has already bought;
    - holds every chosen seat for **10 minutes**, all or nothing across tiers, naming the hold, only if the seat is neither held nor sold. For GA, it takes the requested number of free tickets from the tier's pool; the pool records each hold's expiry, so tickets of an expired hold count as free before they are returned;
    - records the hold (fan, tickets, tier prices, expiry) and adds it to the event's expiry index;
-   - appends "held", with the expiry time and the event's next sequence number, to the event's seat stream, which Global Datastore copies to every region for the [websocket-service](websocket-service.md).
+   - appends "held", with the expiry time and the event's next sequence number, to the event's seat stream, which the seat-stream relay carries through Amazon MSK to every region for the [websocket-service](websocket-service.md).
 3. **Race.** The precheck is not a lock. If another fan wins after the check, the atomic script holds nothing. Redis reports newly held seats for confirmation when other requested tickets remain; if nothing remains available, the request returns a `CONFLICT`. A sold seat or a conflict with no active hold returns "just taken" as a `CONFLICT` (HTTP 409) with the nearest free seats in the same tier.
 4. **Finish.** Queue the hold's timer message on SQS (delayed to the expiry; see [worker-service §3](worker-service.md#3-hold-expiry-freeing-seats-that-were-not-paid)), and return the hold to the app.
 
@@ -90,7 +92,7 @@ A fan far from the event's cell pays one ocean crossing (≈ 300 ms) for a hold 
 |---|---|
 | Reserve | Held for 10 minutes in the cell's Redis, naming the hold; nothing is in the database |
 | The fan pays | payment-service marks the hold as checking out, only while it is still valid, and claims its seats in the database in one transaction: the booking `HELD`, with the hold's id. From then on the hold doesn't expire by itself; the booking decides |
-| A payment is still processing at expiry | The worker-service extends the booking and the hold by 5 minutes, at most twice |
+| A payment is still processing at expiry | The worker-service extends the booking and the hold by 5 minutes, at most twice, with a new 5-minute timer each time |
 | The payment succeeds | The seats are `SOLD` in the database, then marked sold in Redis for good, so no later Reserve can hold them |
 | The third failed payment | payment-service frees the seats in the database **first**, then runs the free script, which removes the hold if it still names this booking (a GA ticket returns to the pool) and appends "freed" to the seat stream |
 | It expires before the fan pays | From that second it counts as free to every script and every region's reads, and screens grey the seats back in from their own timers. Within seconds the worker-service's timer removes it (a GA ticket returns to the pool), appends "freed" to the seat stream and tells the fan |
@@ -105,7 +107,7 @@ A fan far from the event's cell pays one ocean crossing (≈ 300 ms) for a hold 
 | The cell's Redis unavailable for longer | Reserve takes the hold straight in the database (payment-service's claim, taken early, with `SKIP LOCKED` for GA) at a lower admission rate; the rate limiter falls back to per-pod limits. Redis is rebuilt from the database before it is used for holds again |
 | A pod crashes after the script | The hold exists; the fan's retry with the same key returns it. If the timer message was never sent, the sweeper finds the hold in the cell's expiry index within a minute |
 | Aurora writer failover (about 30 s) | Reserve continues: it doesn't use the database. Pay answers "try again" |
-| The region's copy of a cell's Redis is unavailable | Snapshots and payment-status polls read the nearest other copy, or the primary, across regions until it is back |
+| The region's seat-cache Redis or read database is unavailable or lagging | Snapshots, payment-status polls and queries go to the nearest healthy region's cluster until it is back; Reserve and Pay are unaffected |
 | A hold reaches the wrong region | Refused with the correct region |
 
 ---
@@ -115,14 +117,14 @@ A fan far from the event's cell pays one ocean crossing (≈ 300 ms) for a hold 
 The gateway forwards; [payment-service](payment-service.md) decides.
 
 - **Pay.** The gateway checks the token and rate limit and forwards the request, with its idempotency key, to payment-service in the event's cell over an internal call (HTTP or gRPC with mTLS), with a deadline of a few seconds and a circuit breaker. The answer, the payment `PROCESSING` and the provider's client secret, comes back in about 150–300 ms.
-- **Payment status.** While the app shows "Confirming your payment…", it polls every 1.5–3 seconds. The gateway answers from the payment's status in its own region's copy of the cell's Redis in about 2 ms, so polls never cross an ocean. A status not yet copied (in the second after Pay) reads as processing; if it is still missing after that (for example, after a Redis failover), the gateway asks payment-service, which reads Aurora. If a payment is still `PROCESSING` after 15 seconds of polling, the gateway asks payment-service once to check it with the provider, and the following polls show the result.
+- **Payment status.** While the app shows "Confirming your payment…", it polls every 1.5–3 seconds. The gateway answers from the payment's status in its own region's seat-cache Redis, relayed through Amazon MSK, in about 2 ms, so polls never cross an ocean. A status not yet relayed (in the second after Pay) reads as processing; if it is still missing after that (for example, after a Redis failover), the gateway asks payment-service, which reads Aurora. If a payment is still `PROCESSING` after 15 seconds of polling, the gateway asks payment-service once to check it with the provider, and the following polls show the result.
 - **Webhooks.** One plain HTTPS route per provider. The gateway checks the signature on the raw bytes, stores the request unchanged in its region's inbox (Amazon SQS) and answers at once. A relay forwards it to payment-service in the payment's cell, named in the payment's metadata and resolved through the cell's Route 53 name, so it follows a failover; payment-service checks the signature again. AWS WAF limits these routes to the providers' published address ranges where they exist.
 
 ## 6. Queries
 
-- Every query goes through RDS Proxy to the gateway's own region's **read database**, which holds every shard's data and the catalog, typically about a second behind. Public queries (event page, seat map, counts) are cached at the edge for one second; personal queries are never cached.
+- Every query goes to the gateway's own region's **read database** (1 provisioned reader + 1 Serverless v2 reader behind one Reader Endpoint), which holds every shard's data, the catalog and public user profiles, fed through Amazon MSK and typically about a second behind. Public queries (event page, seat map, counts) are cached at the edge for one second; personal queries are never cached.
 - Lists that span shards (the event list, search, "my bookings") are single queries: nothing is merged in the gateway.
-- Live seat status (the seat-map snapshot and the free count per tier on the event page) comes from the event's **seat state** in the gateway's own region's copy of the cell's Redis (the primary, if the cell is active in this region), because holds not yet paid for are in no database ([Redis design](../redis/REDIS-DESIGN.md)).
+- Live seat status (the seat-map snapshot and the free count per tier on the event page) comes from the event's **seat state** in the gateway's own region's seat-cache Redis, because holds not yet paid for are in no database ([Redis design](../redis/REDIS-DESIGN.md)).
 - Counts are for display only: the cell's Redis decides who holds a seat, and the database confirms every claim at Pay.
 
 ## 7. Waiting room
@@ -130,7 +132,7 @@ The gateway forwards; [payment-service](payment-service.md) decides.
 - Hot on-sales start in a waiting room kept in the event's cell, so fans from every country share one queue. It also switches on by itself when an event's demand passes what its cell can take.
 - Each fan's place is a signed token held by the app, so a queue lost with Redis or in a failover is rebuilt in the same order as apps reconnect.
 - Fans who arrive before the start get a random place, so refreshing doesn't help.
-- About 300 fans per second are admitted; the rate adapts every few seconds to database latency and error rates, and admissions stop during a writer or cell failover and ramp back up after it, since admitted fans go on to pay.
+- About 300–500 fans per second are admitted; the rate adapts every few seconds to database latency and error rates, and admissions stop during a writer or cell failover and ramp back up after it, since admitted fans go on to pay.
 - Each admitted fan gets a signed admission token bound to their user and the event; Reserve requires it.
 - Fans in the waiting room query nothing else and are not subscribed to seat updates.
 

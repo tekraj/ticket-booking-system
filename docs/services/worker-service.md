@@ -8,7 +8,7 @@
 | **Triggered by** | SQS queues (hold timers, tickets, refunds) and EventBridge Scheduler (sweeper, outbox relay, audit, nightly jobs) |
 | **Talks to** | The cell's Aurora writer through RDS Proxy, the primary of the cell's Redis (holds, seat state, pools, and the seat stream that carries "freed" and "extended"), and the internal APIs of [payment-service](payment-service.md) (payment checks, cancellations, refunds, reconciliation) and notification-service (e-mail, SMS, app push) |
 | **Fed by** | Timer messages from the [api-gateway](api-gateway.md), one per hold; outbox entries and job messages from payment-service |
-| **Publishes** | "Freed" and "extended" seat changes, appended to the event's seat stream by the free and extend scripts and pushed to fans by the [websocket-service](websocket-service.md) |
+| **Publishes** | "Freed" and "extended" seat changes, appended to the event's seat stream by the free and extend scripts, relayed through Amazon MSK and pushed to fans by the [websocket-service](websocket-service.md) |
 
 ---
 
@@ -21,7 +21,7 @@
 | **Outbox relay** | Every minute, sends any job whose message was not sent after its commit (§2) |
 | **Follow-ups** | Tickets by e-mail and SMS after a sale; automatic refund of a payment that succeeded after its hold was freed (§5) |
 | **Scheduled jobs** | The audit, nightly payment reconciliation, nightly archiving (§6) |
-| **Operations jobs** | Rebuilding the cell's Redis (sold seats, the holds of bookings, pools) from the database or checking it against the database, and reconciling payments after a cell failover; started by on-call or by the failover runbook (§6) |
+| **Operations jobs** | Rebuilding the cell's Redis (sold seats, the holds of bookings, pools) from the database or checking it against the database, and reconciling payments after a cell failover; started by on-call or by the automated regional failover (§6) |
 
 ## 2. How jobs reach the worker-service
 
@@ -70,7 +70,7 @@ Every job has a **fast path** and a **safety net**:
 ## 3. Hold expiry: freeing seats that were not paid
 
 Every hold has an **expiry time**, 10 minutes after Reserve: in the cell's Redis from Reserve, and on its booking in the database once the fan pays. Three rules make expiry correct even if no job ever runs:
-- **A hold not yet paid for expires by itself.** Its expiry is stored with it, and every Redis script and read, in every region, treats a hold past its expiry as free, so Reserve can take the seats at once and GA tickets count as free before they are returned. Redis announces nothing when a hold expires, so the release is always written to the seat stream by the timer or the sweeper ([Redis design §6](../redis/REDIS-DESIGN.md#6-expiry-and-release)).
+- **A hold not yet paid for expires by itself.** Its expiry is stored with it, and every Redis script and every read (each region's seat cache included) treats a hold past its expiry as free, so Reserve can take the seats at once and GA tickets count as free before they are returned. Redis announces nothing when a hold expires, so the release is always written to the seat stream by the timer or the sweeper ([Redis design §6](../redis/REDIS-DESIGN.md#6-expiry-and-release)).
 - **Expired means free in the database.** A booking whose expiry has passed with no payment in progress counts as free to the claim at Pay, to the counts and to the Redis rebuild, before any job has run.
 - **Screens keep time themselves.** The "held" message carries the expiry time and the time remaining, so every screen greys the seat back in at that second.
 
@@ -160,7 +160,7 @@ EventBridge Scheduler runs the sweeper **every minute in each cell**. It finds h
 | **Archiving** | Nightly | Moves bookings, payments and seat history of past events to Amazon S3, and deletes sent outbox entries after 7 days |
 | **Redis rebuild** | On demand, after a cell's Redis is replaced in its region | Rebuilds seat state, sold seats, the holds of bookings still `HELD` and GA pools from the database before Redis is used for holds again. Holds that never reached Pay can't be rebuilt; their fans are told to pick again when they next act |
 | **Redis check** | In every cell failover, and after moving back | Checks the promoted Redis, which came over with its holds, against the promoted database: every booking still `HELD` and every sold seat is rewritten from the database, and anything that disagrees is corrected through the same scripts |
-| **Failover reconciliation** | Started by the cell-failover runbook | Matches every payment the provider confirmed since the start of the loss window against the promoted database before the cell reopens (see [README §8.4](../../README.md#84-backups-and-disaster-recovery)) |
+| **Failover reconciliation** | Started by the automated regional failover | Matches every payment the provider confirmed since the start of the loss window against the promoted database before the cell reopens (see [README §8.4](../../README.md#84-backups-and-disaster-recovery)) |
 
 ---
 

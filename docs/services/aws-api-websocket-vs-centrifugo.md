@@ -20,7 +20,7 @@ In high-demand on-sales, such as **FIFA matches**, inventory sells out within **
 | **Client** | Official SDKs (JavaScript and mobile) with reconnect, backoff, token renewal; WebSocket with HTTP-streaming and SSE fallbacks | Plain WebSocket; reconnect and fallbacks are ours to write |
 | **Authentication** | Connection tokens checked without a call to us; per-channel permissions; personal channels per user | `$connect` route with a Lambda or IAM authorizer |
 | **Limits** | What our pods and Redis can carry; scaled on open connections | Default quota of `500` new connections per second (adjustable), `128 KB` messages / `32 KB` frames, `10-minute` idle timeout, `2-hour` maximum connection |
-| **Multi-region** | One cluster per region; no built-in federation, so a small relay in each region feeds it from that region's copies of the cells' Redis | One API per region; pushes to another region's connections are cross-region API calls |
+| **Multi-region** | One cluster per region; no built-in federation, so a small seat-feed consumer in each region feeds it from Amazon MSK, where each cell's relay publishes its seat changes | One API per region; pushes to another region's connections are cross-region API calls |
 | **Operations** | Ours: pods, Redis, upgrades, capacity before on-sales | AWS runs it |
 | **Idle cost** | Always-on pods, load balancer and Redis in every region | About `$0` |
 
@@ -29,15 +29,15 @@ In high-demand on-sales, such as **FIFA matches**, inventory sells out within **
 ## Why Centrifugo for high-demand ticketing
 
 1. **Multi-region distribution and low latency.**
-   - Fans connect from every continent. A Centrifugo cluster in each region keeps every socket close to its fan, and each cell's seat changes cross the ocean once per region, in its Redis copies, not once per fan.
+   - Fans connect from every continent. A Centrifugo cluster in each region keeps every socket close to its fan, and each cell's seat changes cross the ocean once per region, through Amazon MSK, not once per fan.
 2. **Sub-minute sellouts without long batching.**
    - During major drops, seats and queue positions change continuously and sell out within seconds to a minute. Holding updates for `250–500 ms` to save per-message fees leaves stale seat maps and wasted clicks on seats already taken. With no per-message fee, we batch only to keep bandwidth sane (about 100 ms, 200 ms under extreme load), and change-to-screen stays at about 50–150 ms near the venue and 100–350 ms on other continents.
 3. **Efficient fan-out instead of per-message billing.**
    - A managed gateway bills every message to every connection and has no broadcast, so each seat change becomes one API call and one billed message per watcher. Centrifugo publishes once per channel and fans out inside the cluster.
 4. **Recovery we would otherwise build.**
-   - Reconnect with backoff, recovery of missed messages from channel history, transport fallbacks and token renewal come with Centrifugo and its SDKs. A custom WebSocket server would need all of them written and maintained by us. Our own code shrinks to the seat-feed relay.
+   - Reconnect with backoff, recovery of missed messages from channel history, transport fallbacks and token renewal come with Centrifugo and its SDKs. A custom WebSocket server would need all of them written and maintained by us. Our own code shrinks to the seat-stream relay and the seat-feed consumer.
 5. **Pragmatic scope.**
-   - Centrifugo does connections, channels, permissions, recovery and metrics. Dhoomdhaam keeps the ticketing logic (sequence numbers, seat streams and snapshots in the cells' Redis, and the batching relay) and adds nothing else.
+   - Centrifugo does connections, channels, permissions, recovery and metrics. Dhoomdhaam keeps the ticketing logic (sequence numbers and seat streams in the cells' Redis, the batching relay, the MSK consumer and the regional seat caches that serve snapshots) and adds nothing else.
 
 ### Trade-offs acknowledged
 - **Higher idle cost.** Unlike a pay-per-use gateway that drops toward `$0`, Centrifugo needs **always-on pods, a load balancer and Redis in every region**, even between drops. We accept this for **fast updates**, **multi-region control** and **predictable fan-out** during peak sales.

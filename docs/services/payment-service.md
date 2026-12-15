@@ -6,10 +6,10 @@
 |---|---|
 | **Runs as** | Node.js + TypeScript on Amazon EKS, one deployment per cell: ≥ 3 pods over 3 AZs in the cell's active region, and a small copy in its failover region, ready to scale up |
 | **Reached through** | The api-gateway (Pay, status, webhooks) and the [worker-service](worker-service.md) (payment checks, refunds, reconciliation), over internal calls with mTLS; no public address |
-| **Talks to** | The payment provider (e.g. Stripe, Adyen, Razorpay, PayPal), the cell's Aurora writer and its failover copy (to see that each sale has arrived), the primary of the cell's Redis |
+| **Talks to** | The payment provider (e.g. Stripe, Adyen, Razorpay, PayPal), the cell's Aurora writer through RDS Proxy (whose 100 ms LSN poller tells it when each sale has reached the failover copy), the primary of the cell's Redis |
 | **Owns** | Checkout and payments; with the api-gateway (holds in Redis) and the worker-service, the tickets, holds and bookings of the cell's events |
 | **Background work** | Writes follow-up jobs (tickets, refunds) to the outbox in the same transaction as the change, and queues them on SQS right after the commit |
-| **Publishes** | "Sold" and "freed" seat changes, appended to the event's seat stream by the sell and free scripts and pushed to fans by the [websocket-service](websocket-service.md) |
+| **Publishes** | "Sold" and "freed" seat changes and payment status, appended to the event's seat stream by its scripts, relayed through Amazon MSK and pushed to fans by the [websocket-service](websocket-service.md) |
 
 ---
 
@@ -20,7 +20,7 @@
 - **Start** each payment in one quick request: record it, create it with the provider, and answer at once.
 - **Confirm** each payment from the provider's signed webhook: verify it, record it once, mark the payment and the seats in one transaction, and tell the fan only once the sale is stored in a second region.
 - Count **payment attempts** (3 per hold) and free the seats after the third failure.
-- Keep each payment's **status in Redis** for the app's polling.
+- Keep each payment's **status in the cell's Redis**, relayed to every region's seat-cache Redis for the app's polling.
 - **Check** a payment with the provider when its webhook is late.
 - Write **follow-up jobs** (tickets e-mail and SMS, refunds) to the outbox, and answer the worker-service's payment checks, cancellations, refunds and reconciliation: it is the only service that talks to the provider.
 
@@ -40,7 +40,7 @@ stateDiagram-v2
   REFUNDED --> [*]
 ```
 
-Every state change is written to Aurora first and then to the payment's status in the cell's Redis, which Global Datastore copies to every region, so the app's polling is answered in the fan's own region and never reaches the database. Aurora is the source of truth.
+Every state change is written to Aurora first and then to the payment's status in the cell's Redis, which the seat-stream relay carries through Amazon MSK to every region's seat-cache Redis, so the app's polling is answered in the fan's own region and never reaches the database. Aurora is the source of truth.
 
 ---
 
@@ -54,9 +54,9 @@ sequenceDiagram
   participant UI as React app
   participant GW as api-gateway
   participant PAY as payment-service
-  participant RD as Cell's Redis (copied to every region)
+  participant RD as Cell's Redis primary
+  participant SC as Seat-cache Redis (fan's region)
   participant DB as Aurora writer
-  participant CP as Failover copy
   participant PSP as Payment provider
   UI->>GW: pay for the hold, idempotency key
   GW->>PAY: token and rate limit checked, forward
@@ -65,19 +65,18 @@ sequenceDiagram
   PAY->>PSP: create the payment (outside any transaction)
   PSP-->>PAY: provider reference, client secret
   PAY->>DB: payment PROCESSING
-  PAY->>RD: status PROCESSING
+  PAY->>RD: status PROCESSING (relayed through MSK to every seat cache)
   PAY-->>UI: payment id, client secret, PROCESSING (through the gateway)
   UI->>PSP: complete with the provider's SDK (3-D Secure, wallet, UPI)
   loop every 1.5 s, then every 3 s
     UI->>GW: payment status?
-    GW->>RD: read status from the copy in the fan's region (about 2 ms)
+    GW->>SC: read status in the fan's region (about 2 ms)
     GW-->>UI: PROCESSING
   end
   PSP->>GW: signed webhook: payment succeeded
-  GW->>PAY: forward unchanged
+  GW->>PAY: through the regional inbox, unchanged
   PAY->>DB: one transaction: payment SUCCEEDED, seats SOLD, booking CONFIRMED, outbox entry
-  PAY->>CP: has the sale arrived?
-  CP-->>PAY: yes (typically 0.1–0.3 s later)
+  Note over PAY,DB: wait for the 100 ms LSN poller:<br/>the commit has reached the failover copy (typically 0.1–0.3 s)
   PAY->>RD: sell script: status SUCCEEDED, seats sold, "sold" to the seat stream
   UI->>GW: payment status?
   GW-->>UI: SUCCEEDED, show the tickets
@@ -100,11 +99,11 @@ sequenceDiagram
 | Step | How it works |
 |---|---|
 | **Complete** | The app finishes the payment with the provider's SDK and the client secret: card fields, 3-D Secure, wallets or UPI. Card data goes straight to the provider |
-| **Poll** | The app shows "Confirming your payment…" and asks for the status every 1.5 seconds, then every 3 seconds after the first 10, for up to 30 seconds. Each poll is answered by the gateway in the fan's own region, from its copy of the cell's Redis, in about 2 ms |
+| **Poll** | The app shows "Confirming your payment…" and asks for the status every 1.5 seconds, then every 3 seconds after the first 10, for up to 30 seconds. Each poll is answered by the gateway in the fan's own region, from its seat-cache Redis, in about 2 ms |
 | **Webhook** | The provider calls the gateway's webhook route in whichever region is nearest; the gateway checks its signature, stores it in that region's inbox and answers at once; a relay forwards it unchanged to payment-service in the cell named in the payment's metadata |
 | **Verify** | Payment-service checks the provider's signature (HMAC) on the exact bytes received, rejects old timestamps, and ignores any provider event it has already recorded. It acts only on a payment it knows, with a matching amount and currency |
 | **Commit** | One transaction marks the payment `SUCCEEDED` and the held seats `SOLD`, confirms the booking, and adds an outbox entry for the tickets e-mail and SMS |
-| **Second region** | Before the fan is told, payment-service waits until the sale is in the cell's failover copy (Aurora Global Database, typically 0.1–0.3 s), so every confirmed sale exists in two regions. If the copy can't be reached within 5 seconds (its region is impaired, or the cell already runs there after a failover), the next nearest region's read database counts instead. Then one Redis script writes the new status, marks the seats sold for good and appends "sold" to the event's seat stream |
+| **Second region** | Before the fan is told, payment-service waits until the sale is in the cell's failover copy (Aurora Global Database, typically 0.1–0.3 s), so every confirmed sale exists in two regions. It never queries the copy: a background poller on the writer reads `aurora_global_db_status` every 100 ms and releases each pending confirmation once its commit has reached the failover region. If that replication stalls (the failover region is impaired, or the cell already runs there after a failover), the sale's change event acknowledged by MSK in another region counts instead. Then one Redis script writes the new status, marks the seats sold for good and appends "sold" to the event's seat stream |
 | **Show** | The next poll returns `SUCCEEDED` and the app shows the tickets. If the webhook arrived before the fan was back from 3-D Secure, the first poll already shows them |
 | **Late webhook** | If the app has polled for 15 seconds and the payment is still `PROCESSING`, the gateway asks payment-service once to check: payment-service asks the provider and applies the result to Aurora and Redis itself. When the hold's time runs out, the worker-service's hold timer asks for the same check before anything is freed |
 
@@ -126,7 +125,7 @@ sequenceDiagram
 | A forged or repeated webhook | A bad signature is rejected; a provider event already recorded is ignored |
 | The hold vanished from Redis before Pay (taken in a Redis failover's last second) | Pay answers "hold expired" before anything is charged, and the fan picks again |
 | Two fans check out the same seat (Redis lost one hold, and another fan held the seat) | The conditional claim lets only one checkout in; the other fan is told to pick again before any payment is created |
-| The failover copy is slow or unreachable when a sale commits | The sale is confirmed against the next nearest region's read database; confirmation takes a few seconds longer |
+| Replication to the failover copy stalls when a sale commits | The sale is confirmed once its change event is acknowledged by MSK in another region; confirmation takes a few seconds longer |
 | The home region is lost after a sale commits but before its copy has it | The fan was never told "confirmed"; the provider's record restores the sale before sales reopen (§5) |
 
 ---
@@ -153,7 +152,7 @@ Freeing the seats of a hold that was never paid is the worker-service's hold-exp
 
 - **Late webhook:** after 15 seconds of polling (asked by the gateway), or when a hold's time runs out (asked by the worker-service's hold timer): ask the provider once and apply the result.
 - **Nightly:** a worker-service schedule asks payment-service to match every payment of the day against the provider's records; any difference is fixed through the outbox and reported.
-- **After a region failover:** sales for the moved events stay paused until every payment the provider confirmed is matched to a booking. A sale that committed but never reached the failover copy was never confirmed to its fan; it is restored as `SOLD` from the provider's record, which names its booking and tickets, before its seats can be sold again. A checkout lost the same way is restored from the same record if its payment went on to succeed. The failover runbook starts this as a worker-service job.
+- **After a region failover:** sales for the moved events stay paused until every payment the provider confirmed is matched to a booking. A sale that committed but never reached the failover copy was never confirmed to its fan; it is restored as `SOLD` from the provider's record, which names its booking and tickets, before its seats can be sold again. A checkout lost the same way is restored from the same record if its payment went on to succeed. The automated regional failover starts this as a worker-service job.
 
 ## 6. Security
 
@@ -173,12 +172,12 @@ Freeing the seats of a hold that was never paid is the worker-service's hold-exp
 | The worker-service is down | Follow-up jobs wait in their SQS queues and the outbox; tickets e-mails and refunds are late, never lost. Payments themselves are unaffected |
 | Redis is unavailable | Status polls fall back to Aurora through payment-service; a hold taken straight in the database while Redis was down is checked out there; a Redis step lost after a commit is retried with its job and repaired by the worker-service's audit within a minute |
 | Aurora writer failover (under 30 s) | Webhooks wait in the inbox until the cell takes them; Pay answers "try again", and holds keep their seats in Redis meanwhile |
-| The failover copy can't confirm | Sales are confirmed against the next nearest region's read database (§3) |
+| The failover copy can't confirm | Sales are confirmed by cross-region MSK acknowledgment instead (§3) |
 | A whole region fails | Webhooks wait in the inbox of the region that received them and are forwarded once the cell's name points at its failover region, the nearest region running Dhoomdhaam; reconciliation runs before sales reopen |
 
 ## 8. Scaling
 
-- A payment start costs one checkout transaction, one small write and one provider call; a webhook costs one transaction and a read of the failover copy.
+- A payment start costs one checkout transaction, one small write and one provider call; a webhook costs one transaction; the LSN poller checks durability for every pending sale at once, with no query to the failover copy.
 - Separate pod groups and connection pools for starting payments, webhooks and the worker-service's calls, so a burst of webhooks cannot slow new payments.
 - A concurrency limit per provider, so one slow provider cannot use up every pod.
 
