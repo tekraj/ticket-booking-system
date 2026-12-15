@@ -305,11 +305,13 @@ sequenceDiagram
 stateDiagram-v2
   [*] --> AVAILABLE
   AVAILABLE --> HELD: Reserve, 10 minutes, in Redis only
-  HELD --> HELD: claimed in the database at Pay, +5 minutes if still paying at expiry (at most twice; new 5-min SQS timer each time)
+  HELD --> HELD: Payment extended
   HELD --> SOLD: webhook confirms payment
   HELD --> AVAILABLE: expired unpaid, or 3rd failed payment
   SOLD --> [*]
 ```
+
+At Pay, the database claims the hold. If payment is still in progress at expiry, the hold may be extended by five minutes at most twice, with a new five-minute SQS timer each time.
 
 | Flow | What happens | Full design |
 |---|---|---|

@@ -1,6 +1,6 @@
 import { eventIdInputSchema, listEventsInputSchema } from "@dhoomdhaam/types";
-import { getEventDetails, listEvents } from "../api/event/queries";
-import { publicProcedure, router } from "../trpc";
+import { getEventDetails, listEvents } from "@api-gateway/api/event/queries";
+import { publicProcedure, router } from "@api-gateway/trpc";
 
 export const catalogRouter = router({
   listEvents: publicProcedure

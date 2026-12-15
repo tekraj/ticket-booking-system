@@ -1,1 +1,1 @@
-export { appRouter, type AppRouter } from "./routers/_app";
+export { appRouter, type AppRouter } from "@api-gateway/routers/_app";

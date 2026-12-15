@@ -1,6 +1,6 @@
 import { webUserLoginInputSchema } from "@dhoomdhaam/types";
-import { loginWebUser, logoutWebUser } from "../api/user/mutations";
-import { publicProcedure, router, webUserProcedure } from "../trpc";
+import { loginWebUser, logoutWebUser } from "@api-gateway/api/user/mutations";
+import { publicProcedure, router, webUserProcedure } from "@api-gateway/trpc";
 
 export const webUserRouter = router({
   login: publicProcedure

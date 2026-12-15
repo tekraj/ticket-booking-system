@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { MAX_TICKETS_PER_EVENT } from "../lib/tiers";
+import { MAX_TICKETS_PER_EVENT } from "@web/lib/tiers";
 
 /** The fan's selected tickets and the id of their Redis-backed event hold. */
 export type EventSelection = {

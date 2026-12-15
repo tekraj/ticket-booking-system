@@ -7,7 +7,7 @@ import {
   type HoldExpiryEvent,
   type JsonValue,
 } from "@dhoomdhaam/types";
-import { publishSeatChange } from "../realtime";
+import { publishSeatChange } from "@api-gateway/realtime";
 import {
   expiryKey,
   holdCache,
@@ -16,7 +16,7 @@ import {
   holdRevisionKey,
   ticketHoldKey,
   HoldConflictError,
-} from "../utils/hold-utils";
+} from "@api-gateway/utils/hold-utils";
 
 export function readHold(raw: string): Hold {
   let value: JsonValue;

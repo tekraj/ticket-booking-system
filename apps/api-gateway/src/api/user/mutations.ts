@@ -4,7 +4,7 @@ import { TRPCError } from "@trpc/server";
 import { catalogPrimary, users, type NewUser } from "@dhoomdhaam/db";
 import type { WebUser, WebUserLoginResult } from "@dhoomdhaam/types";
 import { z } from "zod";
-import { env } from "../../env.js";
+import { env } from "@api-gateway/env.js";
 
 const WEB_USER_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
 const webUserClaimsSchema = z.object({

@@ -1,4 +1,9 @@
 {
   "extends": "@dhoomdhaam/tsconfig/react.json",
+  "compilerOptions": {
+    "paths": {
+      "@admini/*": ["./src/*"]
+    }
+  },
   "include": ["src", "vite.config.ts"]
 }

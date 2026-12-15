@@ -1,5 +1,5 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { WebUserLoginModal, useWebUserAuth } from "../auth/user-auth";
+import { WebUserLoginModal, useWebUserAuth } from "@web/auth/user-auth";
 
 /** Header and footer shared by every page; the routed page renders in between. */
 export function RootLayout() {

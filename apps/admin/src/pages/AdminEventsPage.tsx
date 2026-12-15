@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AdminEventSummary } from "@dhoomdhaam/types";
-import { trpcClient } from "../trpc";
+import { trpcClient } from "@admini/trpc";
 
 type EventForm = {
   title: string;

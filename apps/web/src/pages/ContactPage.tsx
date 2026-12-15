@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState, type ReactNode } from "react";
 import { useForm, type FieldError } from "react-hook-form";
-import { CONTACT_TOPICS, contactSchema, type ContactFormValues } from "../schemas/contact";
+import { CONTACT_TOPICS, contactSchema, type ContactFormValues } from "@web/schemas/contact";
 
 const MESSAGE_MAX = 1000;
 

@@ -9,7 +9,7 @@ import {
   type Hold,
   type JsonValue,
 } from "@dhoomdhaam/types";
-import { env } from "./env.js";
+import { env } from "@worker-service/env.js";
 
 const holdCache = new CacheService<Hold>();
 

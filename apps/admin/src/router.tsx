@@ -6,9 +6,9 @@ import {
   redirect,
   useNavigate,
 } from "@tanstack/react-router";
-import { AdminEventsPage } from "./pages/AdminEventsPage";
-import { AdminLoginPage } from "./pages/AdminLoginPage";
-import { ADMIN_SESSION_KEY } from "./trpc";
+import { AdminEventsPage } from "@admini/pages/AdminEventsPage";
+import { AdminLoginPage } from "@admini/pages/AdminLoginPage";
+import { ADMIN_SESSION_KEY } from "@admini/trpc";
 
 function AdminLayout() {
   const navigate = useNavigate();

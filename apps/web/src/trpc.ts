@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { createTRPCContext } from "@trpc/tanstack-react-query";
 import type { AppRouter } from "@dhoomdhaam/api-gateway/router";
-import { getWebUserToken } from "./auth/token";
+import { getWebUserToken } from "@web/auth/token";
 
 export const { TRPCProvider, useTRPC } = createTRPCContext<AppRouter>();
 

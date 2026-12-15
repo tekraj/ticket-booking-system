@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { createGreeting } from "../api/greeting/mutations";
-import { getGreetingCount } from "../api/greeting/queries";
-import { publicProcedure } from "../trpc";
+import { createGreeting } from "@api-gateway/api/greeting/mutations";
+import { getGreetingCount } from "@api-gateway/api/greeting/queries";
+import { publicProcedure } from "@api-gateway/trpc";
 
 export const helloQuery = publicProcedure.query(async () => ({
   message: "Hello from api-gateway",

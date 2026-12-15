@@ -1,6 +1,6 @@
 import { eventIdInputSchema } from "@dhoomdhaam/types";
-import { getConnectionToken } from "../api/realtime/queries";
-import { router, webUserProcedure } from "../trpc";
+import { getConnectionToken } from "@api-gateway/api/realtime/queries";
+import { router, webUserProcedure } from "@api-gateway/trpc";
 
 export const realtimeRouter = router({
   connectionToken: webUserProcedure

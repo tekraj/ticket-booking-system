@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { EventSummary } from "@dhoomdhaam/types";
-import { eventDateParts, formatPrice } from "../lib/format";
+import { eventDateParts, formatPrice } from "@web/lib/format";
 
 export function EventCard({ event }: { event: EventSummary }) {
   const { month, day } = eventDateParts(event.startsAt, event.timeZone);

@@ -1,5 +1,5 @@
 import { initTRPC, TRPCError } from "@trpc/server";
-import type { Context } from "./types/context";
+import type { Context } from "@api-gateway/types/context";
 
 const t = initTRPC.context<Context>().create();
 

@@ -10,9 +10,9 @@ import {
   releaseTickets,
   reserveTickets,
   syncTicketSelection,
-} from "../api/booking/mutations";
-import { listUserTicketIds } from "../api/booking/queries";
-import { router, webUserProcedure } from "../trpc";
+} from "@api-gateway/api/booking/mutations";
+import { listUserTicketIds } from "@api-gateway/api/booking/queries";
+import { router, webUserProcedure } from "@api-gateway/trpc";
 
 export const bookingRouter = router({
   reserve: webUserProcedure

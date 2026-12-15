@@ -1,8 +1,8 @@
 import type { AdminLoginInput, AdminLoginResult } from "@dhoomdhaam/types";
 import { TRPCError } from "@trpc/server";
-import { ADMIN_TOKEN_TTL_SECONDS } from "../../constants/admin";
-import { env } from "../../env.js";
-import { constantTimeEqual, createAdminSignature } from "./queries";
+import { ADMIN_TOKEN_TTL_SECONDS } from "@api-gateway/constants/admin";
+import { env } from "@api-gateway/env.js";
+import { constantTimeEqual, createAdminSignature } from "@api-gateway/api/admin/queries";
 
 export function loginAdmin(input: AdminLoginInput): AdminLoginResult {
   const validUsername = constantTimeEqual(input.username, env.ADMIN_USERNAME);

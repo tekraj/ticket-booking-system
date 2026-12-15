@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ADMIN_SESSION_KEY, trpcClient } from "../trpc";
+import { ADMIN_SESSION_KEY, trpcClient } from "@admini/trpc";
 
 export function AdminLoginPage() {
   const navigate = useNavigate();

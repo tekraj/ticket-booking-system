@@ -1,12 +1,12 @@
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import type { SeatPlan, SeatStatus } from "@dhoomdhaam/types";
-import { SeatMap } from "../components/seat-map/SeatMap";
-import { SelectionSummary } from "../components/seat-map/SelectionSummary";
-import { formatEventDateTime } from "../lib/format";
-import { useRealtimeChannel } from "../realtime";
-import { useOwnedTicketIds } from "../stores/selection-store";
-import { trpcClient } from "../trpc";
+import { SeatMap } from "@web/components/seat-map/SeatMap";
+import { SelectionSummary } from "@web/components/seat-map/SelectionSummary";
+import { formatEventDateTime } from "@web/lib/format";
+import { useRealtimeChannel } from "@web/realtime";
+import { useOwnedTicketIds } from "@web/stores/selection-store";
+import { trpcClient } from "@web/trpc";
 
 const route = getRouteApi("/events/$eventId");
 type LiveStatus = { status: SeatStatus; expiresAtMs?: number };

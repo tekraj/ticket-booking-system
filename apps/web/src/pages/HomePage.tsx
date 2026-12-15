@@ -1,9 +1,9 @@
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { EventCard } from "../components/EventCard";
-import { Pagination } from "../components/Pagination";
+import { EventCard } from "@web/components/EventCard";
+import { Pagination } from "@web/components/Pagination";
 import { EVENTS_PAGE_SIZE } from "@dhoomdhaam/types";
-import { TIER_IDS, TIERS } from "../lib/tiers";
+import { TIER_IDS, TIERS } from "@web/lib/tiers";
 
 const route = getRouteApi("/");
 

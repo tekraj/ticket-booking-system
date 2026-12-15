@@ -10,8 +10,8 @@ import {
   type SeatStatus,
   type TierId,
 } from "@dhoomdhaam/types";
-import { getHold, getTicketHoldStates } from "../../services/holds";
-import { ticketStatus, tierId } from "../../utils/event-utils";
+import { getHold, getTicketHoldStates } from "@api-gateway/services/holds";
+import { ticketStatus, tierId } from "@api-gateway/utils/event-utils";
 
 function normalizeText(value: string): string {
   return value.trim().toLocaleLowerCase();

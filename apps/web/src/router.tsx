@@ -6,9 +6,9 @@ import {
   notFound,
 } from "@tanstack/react-router";
 import { TRPCClientError } from "@trpc/client";
-import { NotFoundPage, RootLayout } from "./components/layout";
-import { HomePage } from "./pages/HomePage";
-import { trpcClient } from "./trpc";
+import { NotFoundPage, RootLayout } from "@web/components/layout";
+import { HomePage } from "@web/pages/HomePage";
+import { trpcClient } from "@web/trpc";
 
 /** Search params of the home page; both are optional and kept in the URL so results can be shared. */
 export type EventsSearch = { q?: string; page?: number };
@@ -47,7 +47,7 @@ const eventSeatsRoute = createRoute({
     }
   },
   // Pages other than the home page load on demand, in their own chunks.
-  component: lazyRouteComponent(() => import("./pages/EventSeatsPage"), "EventSeatsPage"),
+  component: lazyRouteComponent(() => import("@web/pages/EventSeatsPage"), "EventSeatsPage"),
   notFoundComponent: () => (
     <NotFoundPage message="This event doesn't exist or is no longer listed." />
   ),
@@ -56,7 +56,7 @@ const eventSeatsRoute = createRoute({
 const contactRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/contact",
-  component: lazyRouteComponent(() => import("./pages/ContactPage"), "ContactPage"),
+  component: lazyRouteComponent(() => import("@web/pages/ContactPage"), "ContactPage"),
 });
 
 const routeTree = rootRoute.addChildren([homeRoute, eventSeatsRoute, contactRoute]);

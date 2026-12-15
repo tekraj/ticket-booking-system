@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { publishRedisStreamEvent } from "@dhoomdhaam/event-manager/redis/stream-publisher";
-import { CONNECTION_TOKEN_TTL_SECONDS } from "./constants/realtime";
-import { env } from "./env.js";
+import { CONNECTION_TOKEN_TTL_SECONDS } from "@api-gateway/constants/realtime";
+import { env } from "@api-gateway/env.js";
 
 function base64Url(value: string | Buffer): string {
   return Buffer.from(value).toString("base64url");

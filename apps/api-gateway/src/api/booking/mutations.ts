@@ -22,15 +22,15 @@ import {
   type SyncHoldResult,
   type WebUser,
 } from "@dhoomdhaam/types";
-import { HoldConflictError } from "../../utils/hold-utils";
+import { HoldConflictError } from "@api-gateway/utils/hold-utils";
 import {
   claimTicketHold,
   getHold,
   getTicketHoldStates,
   releaseHold,
   synchronizeTicketHold,
-} from "../../services/holds";
-import { findExistingCheckout } from "./queries";
+} from "@api-gateway/services/holds";
+import { findExistingCheckout } from "@api-gateway/api/booking/queries";
 
 export async function reserveTickets(
   input: ReserveInput,

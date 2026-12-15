@@ -10,6 +10,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        "@admini": fileURLToPath(new URL("./src", import.meta.url)),
+      },
+    },
     server: {
       port: Number(process.env.ADMIN_PORT ?? env.ADMIN_PORT ?? 5174),
       proxy: {

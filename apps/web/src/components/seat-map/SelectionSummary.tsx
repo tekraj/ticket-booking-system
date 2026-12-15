@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CheckoutResult, ReservationResult, Seat, SeatPlan } from "@dhoomdhaam/types";
-import { formatPrice } from "../../lib/format";
-import { MAX_TICKETS_PER_EVENT, TIERS, type SeatedTierId } from "../../lib/tiers";
+import { formatPrice } from "@web/lib/format";
+import { MAX_TICKETS_PER_EVENT, TIERS, type SeatedTierId } from "@web/lib/tiers";
 import {
   EMPTY_TICKET_IDS,
   ticketCount,
   useEventSelection,
   useSelectionStore,
-} from "../../stores/selection-store";
-import { trpcClient } from "../../trpc";
-import { useWebUserAuth } from "../../auth/user-auth";
+} from "@web/stores/selection-store";
+import { trpcClient } from "@web/trpc";
+import { useWebUserAuth } from "@web/auth/user-auth";
 
 type Line = {
   key: string;

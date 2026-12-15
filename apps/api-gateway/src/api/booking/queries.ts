@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { bookingItems, bookings, payments, primary } from "@dhoomdhaam/db";
 import { TRPCError } from "@trpc/server";
-import type { ExistingCheckout } from "../../types/booking";
+import type { ExistingCheckout } from "@api-gateway/types/booking";
 
 export async function findExistingCheckout(holdId: string): Promise<ExistingCheckout | undefined> {
   const [existing] = await primary

@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
 import { createHTTPHandler } from "@trpc/server/adapters/standalone";
 import { closeScheduledEventPublisher } from "@dhoomdhaam/event-manager";
-import { createContext } from "./context";
-import { env } from "./env.js";
-import { appRouter } from "./router";
+import { createContext } from "@api-gateway/context";
+import { env } from "@api-gateway/env.js";
+import { appRouter } from "@api-gateway/router";
 
 const trpcHandler = createHTTPHandler({
   router: appRouter,

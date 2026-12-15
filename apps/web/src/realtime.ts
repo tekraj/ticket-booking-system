@@ -1,7 +1,7 @@
 import { Centrifuge, State, type PublicationContext, type TransportEndpoint } from "centrifuge";
 import { useEffect, useState } from "react";
 import { seatChangeSchema, type SeatChangeMessage } from "@dhoomdhaam/types";
-import { trpcClient } from "./trpc";
+import { trpcClient } from "@web/trpc";
 
 /** Local development connects directly to Centrifugo; production uses nginx. */
 const NOTIFICATION_PATH = "/notification";

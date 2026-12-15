@@ -7,9 +7,9 @@ import {
   type ReactNode,
 } from "react";
 import type { WebUser } from "@dhoomdhaam/types";
-import { clearWebUserToken, getWebUserToken, setWebUserToken } from "./token";
-import { useSelectionStore } from "../stores/selection-store";
-import { trpcClient } from "../trpc";
+import { clearWebUserToken, getWebUserToken, setWebUserToken } from "@web/auth/token";
+import { useSelectionStore } from "@web/stores/selection-store";
+import { trpcClient } from "@web/trpc";
 
 type UserAuthContextValue = {
   user: WebUser | null;

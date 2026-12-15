@@ -10,6 +10,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), tailwindcss()],
+    resolve: {
+      alias: {
+        "@web": fileURLToPath(new URL("./src", import.meta.url)),
+      },
+    },
     server: {
       port: Number(process.env.WEB_PORT ?? env.WEB_PORT ?? 5173),
       proxy: {

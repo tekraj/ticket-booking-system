@@ -2,8 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { desc, isNull } from "drizzle-orm";
 import { primary, events } from "@dhoomdhaam/db";
 import type { AdminEventSummary } from "@dhoomdhaam/types";
-import { env } from "../../env.js";
-import type { AdminUser } from "../../types/admin";
+import { env } from "@api-gateway/env.js";
+import type { AdminUser } from "@api-gateway/types/admin";
 
 export function constantTimeEqual(left: string, right: string): boolean {
   const leftBuffer = Buffer.from(left);

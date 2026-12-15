@@ -1,7 +1,7 @@
 import type { CreateHTTPContextOptions } from "@trpc/server/adapters/standalone";
-import { getAdminUser } from "../api/admin/queries";
-import { getWebUser } from "../api/user/mutations";
-import type { Context } from "../types/context";
+import { getAdminUser } from "@api-gateway/api/admin/queries";
+import { getWebUser } from "@api-gateway/api/user/mutations";
+import type { Context } from "@api-gateway/types/context";
 
 export async function createContext({ req }: CreateHTTPContextOptions): Promise<Context> {
   const authorization =

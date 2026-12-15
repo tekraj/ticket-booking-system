@@ -1,7 +1,7 @@
 import type { Seat, SeatPlan, SeatSection } from "@dhoomdhaam/types";
-import { formatPrice } from "../../lib/format";
-import { MAX_TICKETS_PER_EVENT, TIER_IDS, TIERS } from "../../lib/tiers";
-import { ticketCount, useEventSelection, useSelectionStore } from "../../stores/selection-store";
+import { formatPrice } from "@web/lib/format";
+import { MAX_TICKETS_PER_EVENT, TIER_IDS, TIERS } from "@web/lib/tiers";
+import { ticketCount, useEventSelection, useSelectionStore } from "@web/stores/selection-store";
 
 type Props = {
   eventId: string;

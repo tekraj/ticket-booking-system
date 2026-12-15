@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { events, primary } from "@dhoomdhaam/db";
-import { createEventConnectionToken } from "../../realtime";
+import { createEventConnectionToken } from "@api-gateway/realtime";
 
 export async function getConnectionToken(eventId: string, userId: string) {
   const event = await primary.query.events.findFirst({
