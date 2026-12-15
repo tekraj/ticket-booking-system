@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { releaseHoldInputSchema } from "@dhoomdhaam/types";
 import type { WebUser } from "@web/types/users";
 import { clearWebUserToken, getWebUserToken, setWebUserToken } from "@web/auth/token";
+import { getUserFacingErrorMessage } from "@web/lib/error-message";
 import { useSelectionStore } from "@web/stores/selection-store";
 import { trpcClient } from "@web/trpc";
 
@@ -28,10 +29,6 @@ function isUnauthorized(error: Error | object | null | undefined): boolean {
   return (
     typeof data === "object" && data !== null && "code" in data && data.code === "UNAUTHORIZED"
   );
-}
-
-function errorMessage(error: Error | object | null | undefined): string {
-  return error instanceof Error ? error.message : "The request failed. Please try again.";
 }
 
 export function WebUserProvider({ children }: { children: ReactNode }) {
@@ -62,7 +59,7 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
           clearWebUserToken();
           useSelectionStore.getState().clearAll();
         } else {
-          setError(`Could not restore your sign-in: ${errorMessage(errObj)}`);
+          setError(`Could not restore your sign-in: ${getUserFacingErrorMessage(errObj)}`);
         }
       })
       .finally(() => {
@@ -83,7 +80,7 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
       updateSelectionOwner(result.user.id);
       setUser(result.user);
     } catch (cause) {
-      setError(errorMessage(cause instanceof Error ? cause : undefined));
+      setError(getUserFacingErrorMessage(cause));
     } finally {
       setBusy(false);
     }
@@ -112,7 +109,7 @@ export function WebUserProvider({ children }: { children: ReactNode }) {
         setError("You are signed out, but some ticket holds may remain until they expire.");
       }
     } catch (cause) {
-      setError(`Could not sign out: ${errorMessage(cause instanceof Error ? cause : undefined)}`);
+      setError(`Could not sign out: ${getUserFacingErrorMessage(cause)}`);
     } finally {
       setBusy(false);
     }

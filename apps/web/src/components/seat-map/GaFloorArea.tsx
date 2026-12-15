@@ -1,5 +1,5 @@
-import { SectionHeading } from "@web/components/seat-map/SectionHeading";
 import { StepperButton } from "@web/components/seat-map/StepperButton";
+import { formatPrice } from "@web/lib/format";
 import { TIERS } from "@web/lib/tiers";
 
 type GaFloorAreaProps = {
@@ -26,22 +26,20 @@ export function GaFloorArea({
   const canRemove = !busy && quantity > 0;
 
   return (
-    <div className="flex w-full flex-col items-center gap-2">
-      <SectionHeading
-        swatch={tier.swatch}
-        label={tier.label}
-        price={price}
-        note={`${remaining} of ${capacity} spots left`}
-      />
+    <div className="flex w-full flex-col items-center">
       <div
         className={`flex w-full flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-6 text-center sm:flex-row sm:justify-between sm:text-left ${
           quantity > 0 ? tier.selected : tier.available
         }`}
       >
-        <div>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{tier.label}</p>
           <p className="font-medium">Standing floor</p>
           <p className="text-sm opacity-80">
             Spots aren't numbered: arrive early for the best view.
+          </p>
+          <p className="mt-2 text-sm font-semibold">
+            {formatPrice(price)} · {remaining} of {capacity} spots left
           </p>
         </div>
 

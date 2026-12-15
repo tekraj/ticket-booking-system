@@ -7,6 +7,7 @@ import { SeatMap } from "@web/components/seat-map/SeatMap";
 import { useCountdownNow } from "@web/hooks/useCountdownNow";
 import { useEventBooking } from "@web/hooks/useEventBooking";
 import { formatEventDateTime } from "@web/lib/format";
+import { getUserFacingErrorMessage } from "@web/lib/error-message";
 import { useRealtimeChannel } from "@web/realtime";
 import { useTRPC } from "@web/trpc";
 import type { HeldSeatInfo, SeatChangeMessage } from "@web/types/booking";
@@ -139,7 +140,7 @@ function EventSeatsView({
 
       {myTicketsQuery.error && (
         <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          Could not load your booked tickets: {myTicketsQuery.error.message}
+          Could not load your booked tickets: {getUserFacingErrorMessage(myTicketsQuery.error)}
         </p>
       )}
 

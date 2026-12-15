@@ -8,6 +8,7 @@ import {
 import { TRPCClientError } from "@trpc/client";
 import { NotFoundPage } from "@web/components/layout/NotFoundPage";
 import { RootLayout } from "@web/components/layout/RootLayout";
+import { getUserFacingErrorMessage } from "@web/lib/error-message";
 import { HomePage } from "@web/pages/HomePage";
 import { trpcClient } from "@web/trpc";
 
@@ -17,6 +18,14 @@ export type EventsSearch = { q?: string; page?: number };
 const rootRoute = createRootRoute({
   component: RootLayout,
   notFoundComponent: () => <NotFoundPage />,
+  errorComponent: ({ error }) => (
+    <main className="mx-auto max-w-xl px-4 py-24 text-center">
+      <h1 className="text-2xl font-semibold">We couldn’t load this page</h1>
+      <p role="alert" className="mt-2 text-stone-600">
+        {getUserFacingErrorMessage(error)}
+      </p>
+    </main>
+  ),
 });
 
 const homeRoute = createRoute({

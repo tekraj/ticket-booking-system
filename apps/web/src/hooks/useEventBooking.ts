@@ -13,6 +13,7 @@ import {
 import { useCountdownNow } from "@web/hooks/useCountdownNow";
 import { useSelectionStore } from "@web/stores/selection-store";
 import { trpcClient, useTRPC } from "@web/trpc";
+import { getUserFacingErrorMessage } from "@web/lib/error-message";
 import type {
   CheckoutResult,
   HeldSeatInfo,
@@ -35,11 +36,6 @@ type PendingSeatConfirmation = {
   heldSeats: HeldSeatInfo[];
   holdId?: string;
 };
-
-function extractErrorMessage(error: Error | string | object | null | undefined): string {
-  if (error instanceof Error && error.message) return error.message;
-  return "The request failed. Please try again.";
-}
 
 /**
  * Event-driven booking controller for an event page.
@@ -210,7 +206,7 @@ export function useEventBooking({
       }
     } catch (error) {
       reserveIdempotencyKeyRef.current = undefined;
-      setNotice(extractErrorMessage(error instanceof Error ? error : undefined));
+      setNotice(getUserFacingErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -307,7 +303,7 @@ export function useEventBooking({
     } catch (error) {
       setPendingSeatConfirmation(null);
       reserveIdempotencyKeyRef.current = undefined;
-      setNotice(extractErrorMessage(error instanceof Error ? error : undefined));
+      setNotice(getUserFacingErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -355,7 +351,7 @@ export function useEventBooking({
       await trpcClient.booking.releaseHold.mutate(input);
       applyHoldState(null);
     } catch (error) {
-      setNotice(extractErrorMessage(error instanceof Error ? error : undefined));
+      setNotice(getUserFacingErrorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -388,7 +384,7 @@ export function useEventBooking({
         applyHoldState(null);
       }
     } catch (error) {
-      setNotice(extractErrorMessage(error instanceof Error ? error : undefined));
+      setNotice(getUserFacingErrorMessage(error));
     } finally {
       setBusy(false);
     }
